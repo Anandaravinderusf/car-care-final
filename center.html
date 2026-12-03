@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Service Center | Car Care</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body class="portal-page center-portal" data-required-role="center">
+  <header class="site-header center-header">
+    <a class="brand" href="index.html"><span class="brand-mark">C</span> Car Care</a>
+    <nav class="header-actions" aria-label="Main navigation">
+      <a class="text-link" href="index.html">Home</a>
+      <span class="user-greeting" id="user-greeting"></span>
+      <button class="button button-quiet" type="button" data-logout>Logout</button>
+    </nav>
+  </header>
+  <main class="center-main">
+    <div class="center-heading">
+      <div><p class="eyebrow">SERVICE CENTER PORTAL</p><h1 id="center-title">Welcome back.</h1><p>Customer follow-up, service requests, and vehicle records.</p></div>
+      <span class="center-role-tag" id="center-role"></span>
+    </div>
+    <nav class="center-tabs" aria-label="Service center sections">
+      <button type="button" class="active" data-center-tab="dashboard">Dashboard</button>
+      <button type="button" data-center-tab="requests">Service Requests <span id="request-nav-count">0</span></button>
+      <button type="button" data-center-tab="vehicles">Vehicle Information</button>
+      <button type="button" data-center-tab="inventory">Inventory</button>
+      <button type="button" data-center-tab="shipments">Part Shipments</button>
+    </nav>
+    <section class="center-view" id="center-dashboard" data-center-view="dashboard">
+      <div class="center-summary-grid" id="request-status-counts"></div>
+      <section class="center-panel">
+        <div class="center-panel-heading"><div><p class="eyebrow">FR-05 · CUSTOMER FOLLOW-UP</p><h2>Customers needing service</h2><p>Vehicles are sorted by expired-part urgency. Customer details never include sensitive identity data.</p></div><span class="center-count" id="follow-up-count">0</span></div>
+        <div id="center-followups" class="center-followups"></div>
+      </section>
+      <section class="center-panel">
+        <div class="center-panel-heading"><div><h2>Recent service requests</h2><p>Track requests assigned to this service center.</p></div><button class="button button-outline button-small" type="button" data-open-tab="requests">View all</button></div>
+        <div class="center-table-wrap"><table class="center-table"><thead><tr><th>Order</th><th>Customer</th><th>Vehicle</th><th>Status</th><th></th></tr></thead><tbody id="dashboard-requests"></tbody></table></div>
+      </section>
+    </section>
+    <section class="center-view hidden" id="center-requests" data-center-view="requests">
+      <div class="center-section-heading"><div><p class="eyebrow">CUSTOMER WORKFLOW</p><h2>Service Requests</h2><p>Open a request to review the customer and continue its current stage.</p></div></div>
+      <section class="center-panel">
+        <div class="center-table-wrap"><table class="center-table"><thead><tr><th>Order</th><th>Customer</th><th>Vehicle</th><th>Requested pickup</th><th>Status</th><th></th></tr></thead><tbody id="center-requests-table"></tbody></table></div>
+      </section>
+      <section class="center-panel hidden" id="request-detail-panel"></section>
+    </section>
+    <section class="center-view hidden" id="center-vehicles" data-center-view="vehicles">
+      <div class="center-section-heading"><div><p class="eyebrow">VEHICLE INFORMATION SYSTEM</p><h2>Vehicle Information</h2><p>Search a vehicle by its vehicle number to review or update part records and service history.</p></div></div>
+      <form id="vehicle-search-form" class="center-search"><label for="vehicle-search-input">Vehicle number</label><input id="vehicle-search-input" name="vehicleNumber" placeholder="e.g. CC-4821" required><button class="button button-primary" type="submit">Search vehicles</button></form>
+      <div id="vehicle-search-results"></div>
+    </section>
+    <section class="center-view hidden" id="center-inventory-view" data-center-view="inventory">
+      <div class="center-section-heading"><div><p class="eyebrow">WAREHOUSE · SR-01</p><h2>Inventory</h2><p>Part stock, reservations, reorder thresholds, and activity for this service center only.</p></div></div>
+      <section class="center-panel">
+        <div class="center-table-wrap"><table class="center-table"><thead><tr><th>Part name</th><th>SKU</th><th>Compatible makes</th><th>On hand</th><th>Reserved</th><th>Reorder level</th><th>Unit price</th><th>Status</th></tr></thead><tbody id="center-inventory-table"></tbody></table></div>
+        <div class="center-inventory-actions" id="center-inventory-actions"></div>
+      </section>
+      <section class="center-panel">
+        <div class="center-panel-heading"><div><h2>Inventory activity</h2><p>Reservations, consumption, receipts, and approved reorder updates.</p></div></div>
+        <div class="center-table-wrap"><table class="center-table"><thead><tr><th>Date</th><th>Part</th><th>Change</th><th>Reason</th><th>Order</th></tr></thead><tbody id="center-inventory-activity"></tbody></table></div>
+      </section>
+    </section>
+    <section class="center-view hidden" id="center-shipments" data-center-view="shipments">
+      <div class="center-section-heading"><div><p class="eyebrow">WAREHOUSE RESTOCKING</p><h2>Part Shipments</h2><p>Track planned deliveries and restock inventory when shipments arrive.</p></div></div>
+      <section class="center-panel">
+        <div class="center-panel-heading"><div><h2 id="shipment-form-heading">Schedule Shipment</h2><p id="shipment-form-help">Shipment changes are tracked in the inventory activity log.</p></div><span class="center-role-tag" id="shipment-role-label"></span></div>
+        <form id="shipment-form" class="center-shipment-form"></form>
+      </section>
+      <section class="center-panel">
+        <div class="center-table-wrap"><table class="center-table"><thead><tr><th>Part</th><th>Quantity</th><th>Supplier</th><th>Expected delivery</th><th>Status</th><th>Action</th></tr></thead><tbody id="center-shipments-table"></tbody></table></div>
+      </section>
+    </section>
+    <p class="prototype-note">This prototype stores demo data in this browser. Customer contact and service notifications are simulated.</p>
+  </main>
+  <footer class="site-footer"><a class="brand" href="index.html"><span class="brand-mark">C</span> Car Care</a><nav class="site-footer-links" aria-label="Site pages"><a href="index.html">Home</a><a href="requirements.html">Requirements</a></nav><button class="button button-quiet" type="button" data-reset-demo>Reset demo data</button><span class="simulated-note">Prototype · all data is simulated</span></footer>
+  <script src="js/data.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/center.js"></script>
+</body>
+</html>
