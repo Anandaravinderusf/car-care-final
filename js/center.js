@@ -23,9 +23,12 @@
 
     function centerVehicles() {
       const ownerIds = new Set(getData("users").filter((user) => user.role === "owner").map((user) => user.id));
-      return getData("vehicles").filter((vehicle) => vehicle.assignedCenterId === centerId || (
+      return getData("vehicles").filter((vehicle) =>
+        vehicle.approvalStatus === "approved" && vehicle.verificationStatus === "verified" &&
+        (vehicle.assignedCenterId === centerId || (
         ownerIds.has(vehicle.ownerId) && getData("serviceRequests").some((request) => request.serviceCenterId === centerId && request.vehicleId === vehicle.id)
-      ));
+        ))
+      );
     }
 
     function requestsForCenter() {
@@ -407,8 +410,8 @@
       const estimate = estimateItemsFor(request);
       const total = estimate.reduce((sum, item) => sum + Number(item.partCost || 0) + Number(item.laborCost || 0), 0);
       panel.classList.remove("hidden");
-      panel.innerHTML = "<div class=\"center-detail-heading\"><div><p class=\"eyebrow\">REQUEST DETAILS</p><h2>" + escape(request.orderNumber || request.id) + "</h2><p>" + escape(vehicleLabel(vehicle)) + (vehicle ? " · " + escape(vehicle.vehicleNumber) : "") + "</p></div><div class=\"center-detail-tools\"><span class=\"table-status " + statusClass(request.status) + "\">" + escape(statusLabel(request.status)) + "</span><button class=\"button button-outline button-small\" type=\"button\" data-close-detail>Close</button></div></div>" +
-        "<div class=\"center-customer-detail\"><div><small>CUSTOMER</small>" + customerMarkup(owner) + "</div><div><small>VEHICLE</small><strong>" + escape(vehicleLabel(vehicle)) + "</strong><span>" + escape(vehicle ? vehicle.vehicleNumber : "Not available") + "</span></div><div><small>PICKUP</small><strong>" + escape(request.pickupDate ? window.CarCareUI.formatDate(request.pickupDate) : "Not scheduled") + "</strong><span>" + escape(formatTime(request.pickupTime)) + "</span></div></div>" +
+      panel.innerHTML = "<div class=\"center-detail-heading\"><div><p class=\"eyebrow\">REQUEST DETAILS</p><h2>" + escape(request.orderNumber || request.id) + "</h2><p>" + escape(vehicleLabel(vehicle)) + (vehicle ? " · " + escape(vehicle.registrationNumber || vehicle.vehicleNumber) : "") + "</p></div><div class=\"center-detail-tools\"><span class=\"table-status " + statusClass(request.status) + "\">" + escape(statusLabel(request.status)) + "</span><button class=\"button button-outline button-small\" type=\"button\" data-close-detail>Close</button></div></div>" +
+        "<div class=\"center-customer-detail\"><div><small>CUSTOMER</small>" + customerMarkup(owner) + "</div><div><small>VEHICLE</small><strong>" + escape(vehicleLabel(vehicle)) + "</strong><span>Registration: " + escape(vehicle ? vehicle.registrationNumber || vehicle.vehicleNumber : "Not available") + "</span><span>VIN: " + escape(vehicle ? vehicle.vin : "Not available") + "</span></div><div><small>PICKUP</small><strong>" + escape(request.pickupDate ? window.CarCareUI.formatDate(request.pickupDate) : "Not scheduled") + "</strong><span>" + escape(formatTime(request.pickupTime)) + "</span></div></div>" +
         (requestedParts.length ? "<p class=\"center-requested-parts\"><strong>Owner requested checks:</strong> " + escape(requestedParts.join(", ")) + "</p>" : "") +
         (request.reason ? "<p class=\"center-requested-parts\"><strong>Request note:</strong> " + escape(request.reason) + "</p>" : "") +
         "<div class=\"center-workflow-content\">" + requestActionMarkup(request) + "</div>" +
@@ -448,6 +451,10 @@
       const vehicle = vehicleFor(vehicleId);
       if (!vehicle) {
         window.CarCareUI.toast("This vehicle is not available to your center.", "error");
+        return;
+      }
+      if (vehicle.approvalStatus !== "approved" || vehicle.verificationStatus !== "verified") {
+        window.CarCareUI.toast("Only administrator-approved, verified vehicles can be scheduled.", "error");
         return;
       }
       if (requestsForCenter().some((request) => request.vehicleId === vehicle.id && !["completed", "service-completed", "paid", "declined", "cancelled"].includes(request.status))) {
@@ -606,8 +613,8 @@
       const parts = getData("parts").filter((part) => part.vehicleId === vehicle.id);
       const history = getData("serviceHistory").filter((entry) => entry.vehicleId === vehicle.id)
         .sort((left, right) => new Date(right.date) - new Date(left.date));
-      return "<section class=\"center-panel center-vehicle-result\"><div class=\"center-panel-heading\"><div><p class=\"eyebrow\">CUSTOMER VEHICLE</p><h2>" + escape(vehicleLabel(vehicle)) + "</h2><p>" + escape(vehicle.vehicleNumber) + "</p></div></div>" +
-        "<div class=\"center-customer-detail\"><div><small>CUSTOMER</small>" + customerMarkup(owner) + "</div><div><small>VEHICLE</small><strong>" + escape(vehicleLabel(vehicle)) + "</strong><span>" + escape(vehicle.vehicleNumber) + "</span></div></div>" +
+      return "<section class=\"center-panel center-vehicle-result\"><div class=\"center-panel-heading\"><div><p class=\"eyebrow\">CUSTOMER VEHICLE</p><h2>" + escape(vehicleLabel(vehicle)) + "</h2><p>Registration: " + escape(vehicle.registrationNumber || vehicle.vehicleNumber) + " · VIN: " + escape(vehicle.vin) + "</p></div></div>" +
+        "<div class=\"center-customer-detail\"><div><small>CUSTOMER</small>" + customerMarkup(owner) + "</div><div><small>VEHICLE</small><strong>" + escape(vehicleLabel(vehicle)) + "</strong><span>Registration: " + escape(vehicle.registrationNumber || vehicle.vehicleNumber) + "</span><span>VIN: " + escape(vehicle.vin) + "</span></div></div>" +
         (!vehicle.assignedCenterId ? "<p class=\"center-inline-note\">Saving these initial part records will assign this customer vehicle to your service center.</p>" : "") +
         "<form class=\"center-parts-form\" data-parts-form=\"" + escape(vehicle.id) + "\"><div class=\"center-subheading\"><div><h3>Parts and expiry dates</h3><p>Update installed and expiry dates, or add a part record.</p></div><button type=\"button\" class=\"button button-outline button-small\" data-add-vehicle-part>Add part</button></div><div class=\"center-part-edit-list\">" +
         parts.map((part) => partEditRow(part)).join("") +
@@ -802,7 +809,8 @@
       }
       const visibleIds = new Set(centerVehicles().map((vehicle) => vehicle.id));
       const results = getData("vehicles").filter((vehicle) =>
-        vehicle.vehicleNumber.toLowerCase().includes(value) &&
+        (vehicle.registrationNumber || vehicle.vehicleNumber).toLowerCase().includes(value) &&
+        vehicle.approvalStatus === "approved" && vehicle.verificationStatus === "verified" &&
         (visibleIds.has(vehicle.id) || !vehicle.assignedCenterId)
       );
       target.innerHTML = results.length

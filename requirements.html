@@ -17,11 +17,15 @@
     </nav>
   </header>
   <main class="requirements-main">
-    <div class="admin-page-heading"><div><p class="eyebrow">PROJECT TRACEABILITY</p><h1>Requirements traceability<span class="heading-period">.</span></h1><p>Each requirement is mapped to its prototype implementation and a short way to demonstrate it.</p></div></div>
+    <div class="admin-page-heading"><div><p class="eyebrow">PROJECT TRACEABILITY</p><h1>Requirements traceability<span class="heading-period">.</span></h1><p>Assignment and stakeholder-interview requirements are mapped to their prototype implementation and a way to demonstrate them.</p></div></div>
     <div class="requirements-table-wrap">
       <table class="requirements-table">
         <thead><tr><th scope="col">Requirement ID</th><th scope="col">Requirement statement</th><th scope="col">Where it’s implemented (page + feature)</th><th scope="col">How to demo it</th></tr></thead>
         <tbody>
+          <tr><th scope="row">Interview FR-05</th><td>Customers must enter vehicle information before scheduling their first appointment.</td><td>register.html and owner.html — vehicle forms; owner.js — verified-vehicle scheduling guard</td><td>Register a vehicle, try scheduling while it is pending, then approve it as Admin and retry.</td></tr>
+          <tr><th scope="row">Interview DR-02</th><td>Vehicle information includes a VIN and registration number.</td><td>register.html, owner.html, center.html, and admin.html — VIN and registration details</td><td>Inspect a vehicle in the owner and Admin portals.</td></tr>
+          <tr><th scope="row">Interview IR-02</th><td>VIN lookup retrieves vehicle information; unrecognized VINs allow manual entry.</td><td>data.js — fictional local lookup records; register.html and owner.html — simulated VIN lookup</td><td>Look up 1MCARE00000000004, then try a valid unlisted VIN and enter details manually.</td></tr>
+          <tr><th scope="row">Interview BR-01</th><td>Customers must have an administrator-verified vehicle before scheduling.</td><td>owner.js and center.js — scheduling guards; admin.html — pending vehicle approval</td><td>Try to schedule a pending vehicle, approve it as Admin, then schedule it.</td></tr>
           <tr><th scope="row">FR-02</th><td>Authenticated users can submit a service request and receive an order number or an error.</td><td>owner.html — Request Service form and confirmation</td><td>Log in as an owner, request service, and note the generated CC order number.</td></tr>
           <tr><th scope="row">FR-03</th><td>Service requests recommend a provider and offer alternatives.</td><td>owner.html — center recommendations in Request Service</td><td>Start a service request and compare the recommended center with alternatives.</td></tr>
           <tr><th scope="row">FR-04</th><td>Owners receive reminders about service updates and expiring parts.</td><td>owner.html — Dashboard reminders and Notifications</td><td>Log in as an owner with due parts and review the reminder banner and notifications.</td></tr>

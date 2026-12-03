@@ -33,6 +33,16 @@ reminding them when their car/parts need service (current returning-customer rat
 - **FR-05** The system shall prompt host users (service centers) with reminders of consumers who need serviced parts.
 - Interview evidence: inventory is tracked through the system; part shipments are scheduled through the system; registration and login for servicer and customer; notifications for customers whose parts need maintenance.
 
+### Vehicle registration and verification (stakeholder interview addendum)
+
+These interview IDs are distinguished from the similarly numbered Assignment 4 and UML requirements below.
+
+- **Interview FR-05** Customers must enter vehicle information before scheduling their first appointment.
+- **Interview DR-02** Vehicle information includes a VIN and registration number.
+- **Interview IR-02** VIN lookup retrieves vehicle information; unrecognized VINs can be entered manually.
+- **Interview BR-01** Customers must have a verified vehicle before scheduling an appointment. Submitted vehicles remain pending until Admin approval.
+- VIN lookup is simulated against fictional local sample records only; no external API or real vehicle verification is used.
+
 ## 4. Nonfunctional requirements
 
 - **NFR-01** The system shall be available to customers 24/7 (hosted on GitHub Pages; no "closed" hours for the website itself).

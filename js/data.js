@@ -6,6 +6,39 @@
     "users", "vehicles", "parts", "serviceRequests", "serviceHistory",
     "notifications", "inventory", "inventoryActivity", "shipments", "vehicleModels", "payments", "reports"
   ];
+  const VIN_LOOKUP_RECORDS = [
+    { vin: "1CCARE00000000001", vehicleMake: "Honda", carModel: "Civic", year: 2022 },
+    { vin: "1TCARE00000000002", vehicleMake: "Toyota", carModel: "Corolla", year: 2021 },
+    { vin: "1MCARE00000000004", vehicleMake: "Ford", carModel: "Escape", year: 2022 }
+  ];
+  const VIN_PATTERN = /^[A-HJ-NPR-Z0-9]{17}$/;
+
+  function normalizeVin(value) {
+    return String(value || "").trim().toUpperCase();
+  }
+
+  function normalizeRegistrationNumber(value) {
+    return String(value || "").trim().toUpperCase();
+  }
+
+  function vehicleIdentifierError(vin, registrationNumber, excludeVehicleId) {
+    const normalizedVin = normalizeVin(vin);
+    const normalizedRegistrationNumber = normalizeRegistrationNumber(registrationNumber);
+    if (!VIN_PATTERN.test(normalizedVin)) {
+      return "Enter a valid 17-character VIN using letters A–H, J–N, P, and R–Z and digits.";
+    }
+    if (!normalizedRegistrationNumber) return "Enter a registration number.";
+    const duplicateVin = state.vehicles.some((vehicle) =>
+      vehicle.id !== excludeVehicleId && normalizeVin(vehicle.vin) === normalizedVin
+    );
+    if (duplicateVin) return "A vehicle with this VIN is already registered.";
+    const duplicateRegistration = state.vehicles.some((vehicle) =>
+      vehicle.id !== excludeVehicleId &&
+      normalizeRegistrationNumber(vehicle.registrationNumber || vehicle.vehicleNumber) === normalizedRegistrationNumber
+    );
+    if (duplicateRegistration) return "A vehicle with this registration number is already registered.";
+    return "";
+  }
 
   function dateOffset(days) {
     const date = new Date();
@@ -25,8 +58,9 @@
     ];
 
     const vehicles = [
-      { id: "vehicle-1", ownerId: "owner-1", vehicleNumber: "CC-4821", vehicleMake: "Honda", carModel: "Civic", year: 2022, assignedCenterId: "center-1" },
-      { id: "vehicle-2", ownerId: "owner-2", vehicleNumber: "CC-7316", vehicleMake: "Toyota", carModel: "Corolla", year: 2021, assignedCenterId: "center-2" }
+      { id: "vehicle-1", ownerId: "owner-1", vin: VIN_LOOKUP_RECORDS[0].vin, vehicleNumber: "CC-4821", registrationNumber: "CC-4821", vehicleMake: "Honda", carModel: "Civic", year: 2022, approvalStatus: "approved", verificationStatus: "verified", verifiedAt: dateOffset(-68), assignedCenterId: "center-1" },
+      { id: "vehicle-2", ownerId: "owner-2", vin: VIN_LOOKUP_RECORDS[1].vin, vehicleNumber: "CC-7316", registrationNumber: "CC-7316", vehicleMake: "Toyota", carModel: "Corolla", year: 2021, approvalStatus: "approved", verificationStatus: "verified", verifiedAt: dateOffset(-32), assignedCenterId: "center-2" },
+      { id: "vehicle-review-sample", ownerId: "owner-2", vin: "1FCARE00000000003", vehicleNumber: "CC-9003", registrationNumber: "CC-9003", vehicleMake: "Lucid", carModel: "Air", year: 2025, approvalStatus: "pending", verificationStatus: "pending" }
     ];
 
     const partData = [
@@ -118,6 +152,56 @@
     ) && Array.isArray(data.users) && Array.isArray(data.inventory) && Array.isArray(data.shipments);
   }
 
+  function migrateVehicles(data) {
+    const original = JSON.stringify(data.vehicles);
+    data.vehicles = data.vehicles.map((vehicle, index) => {
+      const migrated = Object.assign({}, vehicle);
+      const seededVehicle = migrated.id === "vehicle-1" || migrated.id === "vehicle-2";
+      const sample = seededVehicle
+        ? VIN_LOOKUP_RECORDS.find((record) =>
+          record.vehicleMake === migrated.vehicleMake && record.carModel === migrated.carModel && record.year === Number(migrated.year)
+        )
+        : null;
+      if (!migrated.vin) {
+        migrated.vin = sample ? sample.vin : "CCARE" + String(index + 1).padStart(12, "0");
+      }
+      if (!migrated.registrationNumber) {
+        migrated.registrationNumber = migrated.vehicleNumber || "LEGACY-" + String(index + 1).padStart(6, "0");
+      }
+      if (!migrated.vehicleNumber) migrated.vehicleNumber = migrated.registrationNumber;
+      if (seededVehicle && sample) {
+        migrated.approvalStatus = "approved";
+        migrated.verificationStatus = "verified";
+        migrated.verifiedAt = migrated.verifiedAt || dateOffset(-1);
+      } else if (migrated.approvalStatus === "rejected" || migrated.verificationStatus === "rejected") {
+        migrated.approvalStatus = "rejected";
+        migrated.verificationStatus = "rejected";
+      } else if (migrated.approvalStatus === "approved" && migrated.verificationStatus === "verified") {
+        migrated.verifiedAt = migrated.verifiedAt || migrated.reviewedAt || dateOffset(-1);
+      } else {
+        migrated.approvalStatus = "pending";
+        migrated.verificationStatus = "pending";
+        delete migrated.verifiedAt;
+      }
+      return migrated;
+    });
+    if (!data.vehicles.some((vehicle) => vehicle.id === "vehicle-review-sample")) {
+      data.vehicles.push({
+        id: "vehicle-review-sample",
+        ownerId: "owner-2",
+        vin: "1FCARE00000000003",
+        vehicleNumber: "CC-9003",
+        registrationNumber: "CC-9003",
+        vehicleMake: "Lucid",
+        carModel: "Air",
+        year: 2025,
+        approvalStatus: "pending",
+        verificationStatus: "pending"
+      });
+    }
+    return original !== JSON.stringify(data.vehicles);
+  }
+
   function writeStore(data) {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
@@ -140,6 +224,7 @@
         const data = JSON.parse(stored);
         if (isValidStore(data)) {
           let changed = false;
+          if (migrateVehicles(data)) changed = true;
           if (!Array.isArray(data.inventoryActivity)) {
             data.inventoryActivity = [];
             changed = true;
@@ -251,6 +336,21 @@
     return clone(state);
   }
 
+  function addVehicle(vehicle) {
+    const registrationNumber = normalizeRegistrationNumber(vehicle.registrationNumber || vehicle.vehicleNumber);
+    const error = vehicleIdentifierError(vehicle.vin, registrationNumber);
+    if (error) throw new Error(error);
+    const record = Object.assign({}, vehicle, {
+      vin: normalizeVin(vehicle.vin),
+      registrationNumber,
+      vehicleNumber: registrationNumber,
+      approvalStatus: "pending",
+      verificationStatus: "pending"
+    });
+    save("vehicles", state.vehicles.concat(record));
+    return clone(record);
+  }
+
   window.CarCareData = {
     collections: COLLECTIONS.slice(),
     get(collection) {
@@ -262,6 +362,16 @@
     save,
     getAll,
     resetDemoData,
+    isValidVin(value) {
+      return VIN_PATTERN.test(normalizeVin(value));
+    },
+    lookupVin(value) {
+      const vin = normalizeVin(value);
+      const record = VIN_LOOKUP_RECORDS.find((item) => item.vin === vin);
+      return record ? clone(record) : null;
+    },
+    validateVehicleIdentifiers: vehicleIdentifierError,
+    addVehicle,
     findUser(email) {
       return state.users.find((user) => user.email.toLowerCase() === email.toLowerCase());
     },

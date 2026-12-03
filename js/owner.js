@@ -172,12 +172,13 @@
   function renderVehicleCard(vehicle, target) {
     const vehicleParts = window.CarCareData.get("parts").filter((part) => part.vehicleId === vehicle.id);
     const attentionCount = vehicleParts.filter((part) => partStatus(part).remaining !== null && partStatus(part).remaining <= 30).length;
-    const pending = vehicle.approvalStatus === "pending";
+    const verified = vehicle.approvalStatus === "approved" && vehicle.verificationStatus === "verified";
+    const rejected = vehicle.approvalStatus === "rejected" || vehicle.verificationStatus === "rejected";
     return "<button class=\"owner-vehicle-card\" type=\"button\" data-open-vehicle=\"" + escape(vehicle.id) + "\">" +
       "<span class=\"vehicle-card-icon\" aria-hidden=\"true\">▣</span><span class=\"vehicle-card-content\"><strong>" +
-      escape(vehicle.year + " " + vehicle.vehicleMake + " " + vehicle.carModel) + "</strong><small>" + escape(vehicle.vehicleNumber) +
-      "</small><span class=\"vehicle-card-status\">" + (pending
-        ? "<span class=\"table-status due\">Pending admin review</span>"
+      escape(vehicle.year + " " + vehicle.vehicleMake + " " + vehicle.carModel) + "</strong><small>" + escape(vehicle.registrationNumber || vehicle.vehicleNumber) +
+      "</small><span class=\"vehicle-card-status\">" + (!verified
+        ? "<span class=\"table-status " + (rejected ? "expired" : "due") + "\">" + (rejected ? "Verification rejected" : "Pending admin verification") + "</span>"
         : "<span class=\"table-status ok\">" + attentionCount + " item" + (attentionCount === 1 ? "" : "s") + " need attention</span>") +
       "</span></span><span class=\"vehicle-card-arrow\" aria-hidden=\"true\">→</span></button>";
   }
@@ -201,10 +202,16 @@
     selectedVehicleId = vehicleId;
     document.getElementById("vehicle-details-panel").classList.remove("hidden");
     document.getElementById("selected-vehicle-title").textContent = vehicle.year + " " + vehicle.vehicleMake + " " + vehicle.carModel;
-    document.getElementById("selected-vehicle-meta").textContent = vehicle.vehicleNumber;
-    const pending = vehicle.approvalStatus === "pending";
-    document.getElementById("pending-review-notice").classList.toggle("hidden", !pending);
-    document.getElementById("request-selected-vehicle-service").classList.toggle("hidden", pending);
+    document.getElementById("selected-vehicle-meta").textContent =
+      "Registration " + (vehicle.registrationNumber || vehicle.vehicleNumber) + " · VIN " + vehicle.vin;
+    const verified = vehicle.approvalStatus === "approved" && vehicle.verificationStatus === "verified";
+    const rejected = vehicle.approvalStatus === "rejected" || vehicle.verificationStatus === "rejected";
+    const verificationNotice = document.getElementById("pending-review-notice");
+    verificationNotice.textContent = rejected
+      ? "This vehicle was not approved. Contact an administrator before submitting it again."
+      : "This vehicle is pending administrator verification. It cannot be scheduled until approved.";
+    verificationNotice.classList.toggle("hidden", verified);
+    document.getElementById("request-selected-vehicle-service").classList.toggle("hidden", !verified);
     const vehicleParts = window.CarCareData.get("parts").filter((part) => part.vehicleId === vehicle.id);
     const tbody = document.getElementById("selected-vehicle-parts");
     tbody.innerHTML = vehicleParts.map((part) => {
@@ -217,7 +224,7 @@
         "</td><td><span class=\"table-status " + status.className + "\">" + status.label + "</span></td></tr>";
     }).join("");
     document.getElementById("no-parts-message").classList.toggle("hidden", vehicleParts.length > 0);
-    document.getElementById("vehicle-parts-content").classList.toggle("hidden", pending);
+    document.getElementById("vehicle-parts-content").classList.toggle("hidden", !verified);
   }
 
   function renderHistory() {
@@ -343,17 +350,21 @@
   }
 
   function updateRequestVehicleChoices(preferredVehicleId) {
-    const approvedVehicles = ownedVehicles.filter((vehicle) => vehicle.approvalStatus !== "pending" && vehicle.approvalStatus !== "rejected");
-    const pendingVehicles = ownedVehicles.filter((vehicle) => vehicle.approvalStatus === "pending");
+    const approvedVehicles = ownedVehicles.filter((vehicle) =>
+      vehicle.approvalStatus === "approved" && vehicle.verificationStatus === "verified"
+    );
+    const pendingVehicles = ownedVehicles.filter((vehicle) => !approvedVehicles.includes(vehicle));
     const options = ["<option value=\"\">Choose a vehicle</option>"]
       .concat(approvedVehicles.map((vehicle) =>
-        "<option value=\"" + escape(vehicle.id) + "\">" + escape(vehicle.year + " " + vehicle.vehicleMake + " " + vehicle.carModel + " · " + vehicle.vehicleNumber) + "</option>"
+        "<option value=\"" + escape(vehicle.id) + "\">" + escape(vehicle.year + " " + vehicle.vehicleMake + " " + vehicle.carModel + " · " + (vehicle.registrationNumber || vehicle.vehicleNumber)) + "</option>"
       ))
       .concat(pendingVehicles.map((vehicle) =>
-        "<option value=\"\" disabled>" + escape(vehicle.year + " " + vehicle.vehicleMake + " " + vehicle.carModel + " · Pending admin review") + "</option>"
+        "<option value=\"\" disabled>" + escape(vehicle.year + " " + vehicle.vehicleMake + " " + vehicle.carModel + " · " +
+          (vehicle.approvalStatus === "rejected" || vehicle.verificationStatus === "rejected" ? "Verification rejected" : "Pending admin verification")) + "</option>"
       ));
     const selector = document.getElementById("request-vehicle");
     selector.innerHTML = options.join("");
+    document.getElementById("request-verification-help").classList.toggle("hidden", approvedVehicles.length > 0);
     if (preferredVehicleId && approvedVehicles.some((vehicle) => vehicle.id === preferredVehicleId)) {
       selector.value = preferredVehicleId;
     }
@@ -365,12 +376,15 @@
     const centersTarget = document.getElementById("request-centers-options");
     const pendingWarning = document.getElementById("request-pending-warning");
     const vehicle = ownedVehicles.find((item) => item.id === vehicleId);
-    const pendingVehicleSelected = vehicle && vehicle.approvalStatus === "pending";
-    pendingWarning.classList.toggle("hidden", !pendingVehicleSelected);
+    const verified = vehicle && vehicle.approvalStatus === "approved" && vehicle.verificationStatus === "verified";
+    pendingWarning.textContent = vehicle && (vehicle.approvalStatus === "rejected" || vehicle.verificationStatus === "rejected")
+      ? "This vehicle was not approved and cannot be scheduled."
+      : "This vehicle is pending administrator verification and cannot be scheduled.";
+    pendingWarning.classList.toggle("hidden", !vehicle || verified);
 
-    if (!vehicle || pendingVehicleSelected) {
-      partsTarget.innerHTML = "<p class=\"owner-empty-state\">" + (pendingVehicleSelected
-        ? "This model is pending admin review, so it cannot be scheduled yet."
+    if (!vehicle || !verified) {
+      partsTarget.innerHTML = "<p class=\"owner-empty-state\">" + (vehicle
+        ? "Only administrator-approved, verified vehicles can be scheduled."
         : "Choose an approved vehicle to see its parts.") + "</p>";
       centersTarget.innerHTML = "<p class=\"owner-empty-state\">Service center options will appear after you choose an approved vehicle.</p>";
       return;
@@ -648,8 +662,8 @@
         document.getElementById("service-request-message").textContent = "Choose one of your approved vehicles.";
         return;
       }
-      if (vehicle.approvalStatus === "pending" || vehicle.approvalStatus === "rejected") {
-        document.getElementById("service-request-message").textContent = "This vehicle model is not approved for service scheduling.";
+      if (vehicle.approvalStatus !== "approved" || vehicle.verificationStatus !== "verified") {
+        document.getElementById("service-request-message").textContent = "This vehicle is not verified. An administrator must approve it before it can be scheduled.";
         return;
       }
       const dateError = validPickupDateTime(dateInput.value, timeInput.value);
@@ -1053,6 +1067,7 @@
 
   function initVehicleForm() {
     const form = document.getElementById("add-vehicle-form");
+    const vinField = document.getElementById("vehicle-vin-input");
     const manualToggle = document.getElementById("unlisted-model");
     const manualFields = document.getElementById("manual-model-fields");
     const catalogFields = document.getElementById("catalog-model-fields");
@@ -1066,6 +1081,43 @@
     populateCatalogSelects();
     catalogMake.addEventListener("change", updateModels);
     catalogModel.addEventListener("change", updateYears);
+    vinField.addEventListener("input", function () {
+      document.getElementById("owner-vin-message").textContent = "";
+    });
+    document.getElementById("owner-vin-lookup").addEventListener("click", function () {
+      const vin = vinField.value.trim().toUpperCase();
+      vinField.value = vin;
+      const message = document.getElementById("owner-vin-message");
+      if (!window.CarCareData.isValidVin(vin)) {
+        message.textContent = "Enter a valid 17-character VIN before running the simulated lookup.";
+        return;
+      }
+      const result = window.CarCareData.lookupVin(vin);
+      if (!result) {
+        manualToggle.checked = true;
+        manualToggle.dispatchEvent(new Event("change"));
+        manualMake.value = "";
+        manualModel.value = "";
+        manualYear.value = "";
+        message.textContent = "No fictional sample record matched. Enter make, model, and year manually; the vehicle will remain pending until admin approval.";
+        return;
+      }
+      manualToggle.checked = false;
+      manualToggle.dispatchEvent(new Event("change"));
+      catalogMake.value = result.vehicleMake;
+      updateModels();
+      catalogModel.value = result.carModel;
+      updateYears();
+      catalogYear.value = String(result.year);
+      if (!catalogMake.value || !catalogModel.value || !catalogYear.value) {
+        manualToggle.checked = true;
+        manualToggle.dispatchEvent(new Event("change"));
+        manualMake.value = result.vehicleMake;
+        manualModel.value = result.carModel;
+        manualYear.value = String(result.year);
+      }
+      message.textContent = "Fictional sample match: " + result.year + " " + result.vehicleMake + " " + result.carModel + ". Verify the details and submit for admin approval.";
+    });
     manualToggle.addEventListener("change", function () {
       const unlisted = manualToggle.checked;
       manualFields.classList.toggle("hidden", !unlisted);
@@ -1088,51 +1140,52 @@
       manualToggle.dispatchEvent(new Event("change"));
       populateCatalogSelects();
       document.getElementById("add-vehicle-message").textContent = "";
+      document.getElementById("owner-vin-message").textContent = "";
     });
 
     form.addEventListener("submit", function (event) {
       event.preventDefault();
-      const vehicleNumber = form.elements.vehicleNumber.value.trim();
+      const registrationNumber = form.elements.registrationNumber.value.trim();
+      const vin = vinField.value.trim().toUpperCase();
       const unlisted = manualToggle.checked;
       const make = unlisted ? manualMake.value.trim() : catalogMake.value;
       const model = unlisted ? manualModel.value.trim() : catalogModel.value;
       const year = Number(unlisted ? manualYear.value : catalogYear.value);
-      if (!vehicleNumber || !make || !model || !Number.isInteger(year)) {
-        document.getElementById("add-vehicle-message").textContent = "Complete all required vehicle details.";
+      if (!window.CarCareData.isValidVin(vin)) {
+        document.getElementById("add-vehicle-message").textContent = "Enter a valid 17-character VIN.";
+        return;
+      }
+      if (!registrationNumber || !make || !model || !Number.isInteger(year)) {
+        document.getElementById("add-vehicle-message").textContent = "Complete the registration number, make, model, and year.";
         return;
       }
       if (year < 1900 || year > new Date().getFullYear() + 1) {
         document.getElementById("add-vehicle-message").textContent = "Enter a valid vehicle year.";
         return;
       }
-      const duplicate = ownedVehicles.some((vehicle) => vehicle.vehicleNumber.toLowerCase() === vehicleNumber.toLowerCase());
-      if (duplicate) {
-        document.getElementById("add-vehicle-message").textContent = "That vehicle number is already in your garage.";
-        return;
-      }
       const vehicle = {
         id: "vehicle-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
         ownerId: session.id,
-        vehicleNumber,
+        vin,
+        registrationNumber,
+        vehicleNumber: registrationNumber,
         vehicleMake: make,
         carModel: model,
         year,
-        approvalStatus: unlisted ? "pending" : "approved"
+        approvalStatus: "pending",
+        verificationStatus: "pending"
       };
       try {
-        window.CarCareData.save("vehicles", window.CarCareData.get("vehicles").concat(vehicle));
-        ownedVehicles.push(vehicle);
+        const savedVehicle = window.CarCareData.addVehicle(vehicle);
+        ownedVehicles.push(savedVehicle);
         renderVehicles();
         form.reset();
         manualToggle.dispatchEvent(new Event("change"));
         populateCatalogSelects();
         document.getElementById("add-vehicle-panel").classList.add("hidden");
         document.getElementById("owner-vehicle-count").textContent = String(ownedVehicles.length);
-        if (unlisted) {
-          window.CarCareUI.toast("Vehicle saved as Pending admin review. It cannot be scheduled for service until approved.", "success");
-        } else {
-          window.CarCareUI.toast("Vehicle added to your garage.", "success");
-        }
+        document.getElementById("owner-vin-message").textContent = "";
+        window.CarCareUI.toast("Vehicle saved as Pending admin verification. It cannot be scheduled until an administrator approves it.", "success");
       } catch (error) {
         document.getElementById("add-vehicle-message").textContent = error.message;
       }

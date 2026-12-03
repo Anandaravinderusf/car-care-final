@@ -30,22 +30,24 @@ The Admin login also requires the six-digit code displayed in that account’s *
 2. Share the browser window in Teams and explain that data is stored in localStorage in this browser.
 3. Use one browser profile for the live walkthrough so registration, requests, inventory, and reports share the same demo data.
 4. On owner registration, use a unique email such as `carcare.owner.demo@example.test`, an eight-character-or-longer password, and fake contact/SSN information.
-5. Keep the second owner vehicle’s pending-review row available for the Admin presenter.
+5. To demonstrate a simulated VIN match, use fictional VIN `1MCARE00000000004` (Ford Escape, 2022) and registration number `CC-DEMO-7001`. This local sample is not a real VIN lookup.
+6. Keep the new vehicle and the seeded Lucid Air pending-review row available for the Admin presenter.
 
 ## Recording walkthrough
 
 ### 1. Public landing and owner registration — Presenter 1
 
 1. Show the independent, multi-brand service explanation and **Available 24/7** on `index.html`.
-2. Open Register, create a Car Owner account, then add a listed vehicle (for example, a Honda Civic). Point out the unique user ID and masked-only SSN display.
-3. In the owner portal, add a second vehicle using **My vehicle isn’t listed**. Show that it is labeled **Pending admin review** and cannot be scheduled yet.
+2. Open Register, create a Car Owner account, and run the simulated VIN lookup with `1MCARE00000000004`. Confirm the Ford Escape, 2022 details, enter registration `CC-DEMO-7001`, and save. Point out the unique user ID, masked-only SSN display, and pending verification status.
+3. In the owner portal, try the same VIN again to show duplicate VIN rejection. Try a new fictional VIN with registration `CC-4821` to show duplicate registration rejection.
+4. Open Service Requests and confirm that the pending vehicle cannot be scheduled. Explain that all newly submitted vehicles, including catalog matches, require Admin approval.
 
 **Requirement IDs:** NFR-01; BR-06; SR-02; Use cases 1 and 3.
 
 ### 2. Initial vehicle information and center request — Presenter 2
 
 1. Log in as `manager@carcare.demo` / `demo123` and open **Vehicle Information**.
-2. Search for the new listed vehicle by its vehicle number. Because it has no assigned service center yet, saving its initial part records assigns it to this center.
+2. After Admin approval, search for the new vehicle by registration number. Because it has no assigned service center yet, saving its initial part records assigns it to this center.
 3. Add a few demo part records with a mix of expired, due-soon, and OK expiry dates, then save. Return to Dashboard and show the owner under **Customers needing service**.
 4. Select **Send Service Request**. Point out that the owner is notified and the generated order number appears in Service Requests.
 5. Open the request, select **Mark Car Picked Up**, then **Create Cost Estimate**. Add at least two parts and labor amounts, show the running total, and send the estimate.
@@ -81,7 +83,7 @@ The Admin login also requires the six-digit code displayed in that account’s *
 
 1. Log in as `admin@carcare.demo` / `demo123`; enter the current six-digit code from the simulated authenticator panel.
 2. Open **Reports & Feedback** and show the owner’s submitted report. Optionally add a note and mark it Reviewed or Action Taken.
-3. In **Pending vehicles**, approve the unlisted vehicle and show it added to the catalog. Explain that approval unlocks service scheduling.
+3. In **Pending vehicles**, review and approve the new Ford Escape and/or seeded Lucid Air. Explain that approval verifies the vehicle and unlocks service scheduling; approving a new model also adds it to the catalog.
 4. In **User Management**, create an individual Manager account assigned to a service center, then disable and re-enable a demo user. Do not use a shared account.
 5. In **Vehicle Model Catalog**, add a new make/model/year (or import a model year) and point out the last-updated date.
 

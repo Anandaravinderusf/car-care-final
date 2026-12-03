@@ -113,8 +113,8 @@
       const pending = current("vehicles").filter((vehicle) => vehicle.approvalStatus === "pending");
       document.getElementById("admin-pending-vehicles").innerHTML = pending.length ? pending.map((vehicle) => {
         const owner = users.find((user) => user.id === vehicle.ownerId);
-        return "<tr><td>" + html(owner ? owner.ownerName || owner.name : "Owner") + "</td><td>" + html(vehicle.vehicleNumber) + "</td><td>" + html(vehicle.vehicleMake + " " + vehicle.carModel) + "</td><td>" + html(vehicle.year) + "</td><td class=\"admin-action-cell\"><button class=\"link-button\" type=\"button\" data-admin-action=\"approve-vehicle\" data-vehicle-id=\"" + html(vehicle.id) + "\">Approve</button> <button class=\"link-button admin-danger-link\" type=\"button\" data-admin-action=\"reject-vehicle\" data-vehicle-id=\"" + html(vehicle.id) + "\">Reject</button></td></tr>";
-      }).join("") : "<tr><td colspan=\"5\">There are no vehicles awaiting review.</td></tr>";
+        return "<tr><td>" + html(owner ? owner.ownerName || owner.name : "Owner") + "</td><td>" + html(vehicle.registrationNumber || vehicle.vehicleNumber) + "</td><td><code>" + html(vehicle.vin || "Missing VIN") + "</code></td><td>" + html(vehicle.vehicleMake + " " + vehicle.carModel) + "</td><td>" + html(vehicle.year) + "</td><td class=\"admin-action-cell\"><button class=\"link-button\" type=\"button\" data-admin-action=\"approve-vehicle\" data-vehicle-id=\"" + html(vehicle.id) + "\">Approve</button> <button class=\"link-button admin-danger-link\" type=\"button\" data-admin-action=\"reject-vehicle\" data-vehicle-id=\"" + html(vehicle.id) + "\">Reject</button></td></tr>";
+      }).join("") : "<tr><td colspan=\"6\">There are no vehicles awaiting review.</td></tr>";
     }
 
     function renderReports() {
@@ -325,18 +325,30 @@
       if (!vehicle) return;
       const action = button.dataset.adminAction;
       if (action === "approve-vehicle") {
+        const identifierError = data.validateVehicleIdentifiers(
+          vehicle.vin,
+          vehicle.registrationNumber || vehicle.vehicleNumber,
+          vehicle.id
+        );
+        if (identifierError) {
+          ui.toast("Vehicle cannot be approved: " + identifierError, "error");
+          return;
+        }
         const models = current("vehicleModels");
         if (!modelExists(models, vehicle.vehicleMake, vehicle.carModel, vehicle.year)) {
           models.push({ id: id("model"), make: vehicle.vehicleMake, model: vehicle.carModel, year: Number(vehicle.year), updatedAt: dateOnly() });
           data.save("vehicleModels", models);
         }
         vehicle.approvalStatus = "approved";
+        vehicle.verificationStatus = "verified";
         vehicle.reviewedAt = new Date().toISOString();
+        vehicle.verifiedAt = new Date().toISOString();
         data.save("vehicles", vehicles);
         render();
         ui.toast("Vehicle approved and its model is available for scheduling.", "success");
       } else if (action === "reject-vehicle") {
         vehicle.approvalStatus = "rejected";
+        vehicle.verificationStatus = "rejected";
         vehicle.reviewedAt = new Date().toISOString();
         data.save("vehicles", vehicles);
         render();

@@ -394,15 +394,45 @@
       }
     });
 
-    document.getElementById("first-vehicle-form").addEventListener("submit", function (event) {
+    const firstVehicleForm = document.getElementById("first-vehicle-form");
+    const firstVehicleVin = firstVehicleForm.elements.vin;
+    document.getElementById("registration-vin-lookup").addEventListener("click", function () {
+      const vin = firstVehicleVin.value.trim().toUpperCase();
+      firstVehicleVin.value = vin;
+      if (!window.CarCareData.isValidVin(vin)) {
+        showMessage("registration-vin-message", "Enter a valid 17-character VIN before running the simulated lookup.", false);
+        return;
+      }
+      const result = window.CarCareData.lookupVin(vin);
+      if (!result) {
+        showMessage("registration-vin-message", "No fictional sample record matched. Enter the make, model, and year manually; the vehicle will remain pending until admin approval.", false);
+        return;
+      }
+      firstVehicleForm.elements.vehicleMake.value = result.vehicleMake;
+      firstVehicleForm.elements.carModel.value = result.carModel;
+      firstVehicleForm.elements.year.value = String(result.year);
+      showMessage("registration-vin-message", "Fictional sample match: " + result.year + " " + result.vehicleMake + " " + result.carModel + ". Verify the details and submit for admin approval.", true);
+    });
+
+    firstVehicleVin.addEventListener("input", function () {
+      firstVehicleVin.value = firstVehicleVin.value.toUpperCase();
+      showMessage("registration-vin-message", "", false);
+    });
+
+    firstVehicleForm.addEventListener("submit", function (event) {
       event.preventDefault();
       showMessage("vehicle-message", "", false);
+      showMessage("registration-vin-message", "", false);
       if (!newlyRegisteredUser || newlyRegisteredUser.role !== "owner") return;
       const vehicleForm = event.currentTarget;
-      if (!vehicleForm.elements.vehicleNumber.value.trim() ||
+      if (!window.CarCareData.isValidVin(vehicleForm.elements.vin.value)) {
+        showMessage("vehicle-message", "Enter a valid 17-character VIN.", false);
+        return;
+      }
+      if (!vehicleForm.elements.registrationNumber.value.trim() ||
           !vehicleForm.elements.vehicleMake.value.trim() ||
           !vehicleForm.elements.carModel.value.trim()) {
-        showMessage("vehicle-message", "Complete the vehicle number, make, model, and year.", false);
+        showMessage("vehicle-message", "Complete the registration number, make, model, and year.", false);
         return;
       }
       const year = Number(vehicleForm.elements.year.value);
@@ -413,13 +443,17 @@
       const vehicle = {
         id: makeId("vehicle"),
         ownerId: newlyRegisteredUser.id,
-        vehicleNumber: vehicleForm.elements.vehicleNumber.value.trim(),
+        vin: vehicleForm.elements.vin.value.trim().toUpperCase(),
+        registrationNumber: vehicleForm.elements.registrationNumber.value.trim(),
+        vehicleNumber: vehicleForm.elements.registrationNumber.value.trim(),
         vehicleMake: vehicleForm.elements.vehicleMake.value.trim(),
         carModel: vehicleForm.elements.carModel.value.trim(),
-        year
+        year,
+        approvalStatus: "pending",
+        verificationStatus: "pending"
       };
       try {
-        window.CarCareData.save("vehicles", window.CarCareData.get("vehicles").concat(vehicle));
+        window.CarCareData.addVehicle(vehicle);
         window.location.href = routeFor(newlyRegisteredUser);
       } catch (error) {
         showMessage("vehicle-message", error.message, false);

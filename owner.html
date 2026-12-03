@@ -62,17 +62,22 @@
           <button class="button button-primary" type="button" id="show-add-vehicle">＋ Add vehicle</button>
         </div>
         <div id="add-vehicle-panel" class="owner-panel hidden">
-          <div class="owner-panel-heading"><div><h2>Add a vehicle</h2><p>Choose a catalog model, or submit an unlisted vehicle for admin review.</p></div></div>
+          <div class="owner-panel-heading"><div><h2>Add a vehicle</h2><p>Use the fictional VIN lookup or enter vehicle details manually. All submissions require admin verification.</p></div></div>
           <form id="add-vehicle-form" class="owner-form">
+            <label for="vehicle-vin-input">VIN</label>
+            <input id="vehicle-vin-input" name="vin" type="text" autocomplete="off" autocapitalize="characters" maxlength="17" pattern="[A-HJ-NPR-Z0-9]{17}" placeholder="17-character VIN" required>
+            <button class="button button-outline button-small" id="owner-vin-lookup" type="button">Run simulated VIN lookup</button>
+            <p class="owner-inline-note">Fictional sample records only. No external service is contacted. An unrecognized VIN can be entered manually and will still require admin verification.</p>
+            <div class="form-message" id="owner-vin-message" role="status" aria-live="polite"></div>
             <label for="catalog-make">Make</label><select id="catalog-make" name="make" required></select>
             <div id="catalog-model-fields" class="owner-form-row">
               <div><label for="catalog-model">Model</label><select id="catalog-model" name="model" required></select></div>
               <div><label for="catalog-year">Year</label><select id="catalog-year" name="year" required></select></div>
             </div>
-            <label for="vehicle-number-input">Vehicle number</label><input id="vehicle-number-input" name="vehicleNumber" type="text" placeholder="e.g. CC-4821" required>
-            <label class="owner-check-option"><input id="unlisted-model" name="unlisted" type="checkbox"><span>My vehicle isn’t listed</span></label>
+            <label for="vehicle-number-input">Registration number</label><input id="vehicle-number-input" name="registrationNumber" type="text" autocomplete="off" placeholder="e.g. CC-4821" required>
+            <label class="owner-check-option"><input id="unlisted-model" name="unlisted" type="checkbox"><span>Enter make, model, and year manually</span></label>
             <div id="manual-model-fields" class="hidden">
-              <p class="owner-inline-note">Unlisted vehicles are saved as <strong>Pending admin review</strong> and cannot be scheduled for service until approved.</p>
+              <p class="owner-inline-note">Manually entered details are saved as <strong>Pending admin verification</strong> and cannot be scheduled until approved.</p>
               <label for="manual-make">Vehicle make</label><input id="manual-make" name="manualMake" type="text" placeholder="Enter make">
               <label for="manual-model">Vehicle model</label><input id="manual-model" name="manualModel" type="text" placeholder="Enter model">
               <label for="manual-year">Vehicle year</label><input id="manual-year" name="manualYear" type="number" min="1900" max="2100" placeholder="e.g. 2024">
@@ -84,7 +89,7 @@
         <div class="owner-vehicle-grid" id="owner-vehicles-list"></div>
         <section class="owner-panel hidden" id="vehicle-details-panel">
           <div class="owner-panel-heading"><div><p class="eyebrow">VEHICLE DETAILS</p><h2 id="selected-vehicle-title">Part status</h2><p id="selected-vehicle-meta"></p></div><button class="button button-quiet button-small" id="close-vehicle-details" type="button">Close</button></div>
-          <div id="pending-review-notice" class="owner-inline-note hidden">This vehicle is pending admin review. It cannot be scheduled for service until an administrator approves the model.</div>
+          <div id="pending-review-notice" class="owner-inline-note hidden"></div>
           <div id="vehicle-parts-content">
             <div class="owner-table-wrap"><table class="owner-table"><thead><tr><th>Part</th><th>Installed</th><th>Expiry date</th><th>Days remaining</th><th>Status</th></tr></thead><tbody id="selected-vehicle-parts"></tbody></table></div>
             <div id="no-parts-message" class="owner-empty-state hidden">No part information has been recorded for this vehicle yet.</div>
@@ -99,7 +104,8 @@
           <div class="owner-panel-heading"><div><h2>Request a vehicle pickup</h2><p>Choose what needs checking and select a service center.</p></div><button class="button button-quiet button-small" id="close-service-request-form" type="button">Close</button></div>
           <form id="service-request-form" class="owner-form" novalidate>
             <label for="request-vehicle">Vehicle</label><select id="request-vehicle" name="vehicleId" required></select>
-            <div id="request-pending-warning" class="owner-inline-note hidden">This vehicle is pending admin review and cannot be scheduled for service until approved.</div>
+            <div id="request-pending-warning" class="owner-inline-note hidden">This vehicle is not verified. Only administrator-approved vehicles can be scheduled.</div>
+            <p id="request-verification-help" class="owner-inline-note hidden">You have no verified vehicles yet. Submit a vehicle and wait for an administrator to approve it before scheduling an appointment.</p>
             <fieldset class="request-parts-fieldset"><legend>What should the service center check?</legend><div id="request-parts-options" class="request-parts-options"><p class="owner-empty-state">Choose a vehicle to see its parts.</p></div></fieldset>
             <label for="request-issue">Other issue or pickup notes <span class="owner-optional-label">(optional)</span></label><textarea id="request-issue" name="issue" rows="3" placeholder="Describe a concern you’d like the service center to inspect"></textarea>
             <label for="request-pickup-date">Preferred pickup date</label><input id="request-pickup-date" name="pickupDate" type="date" required>

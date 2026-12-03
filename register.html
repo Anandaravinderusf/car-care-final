@@ -74,10 +74,15 @@
         <div id="first-vehicle-panel" class="hidden">
           <h3>Add your first vehicle</h3>
           <p class="masked-ssn-line">SSN stored privately: <strong id="registration-ssn"></strong></p>
-          <p>Vehicle details can be added now or later from your owner portal.</p>
+          <p>Use the simulated VIN lookup or enter the details manually. Every submitted vehicle stays pending until an administrator verifies it.</p>
           <form id="first-vehicle-form" novalidate>
-            <label for="vehicle-number">Vehicle number</label>
-            <input id="vehicle-number" name="vehicleNumber" type="text" placeholder="e.g. CC-4821" required>
+            <label for="vehicle-vin">VIN</label>
+            <input id="vehicle-vin" name="vin" type="text" autocomplete="off" autocapitalize="characters" maxlength="17" pattern="[A-HJ-NPR-Z0-9]{17}" placeholder="17-character VIN" required>
+            <button class="button button-outline button-small" id="registration-vin-lookup" type="button">Run simulated VIN lookup</button>
+            <p class="owner-inline-note">Fictional sample records only. No external lookup is performed. If the VIN is not recognized, enter the vehicle details below.</p>
+            <div class="form-message" id="registration-vin-message" role="status" aria-live="polite"></div>
+            <label for="vehicle-number">Registration number</label>
+            <input id="vehicle-number" name="registrationNumber" type="text" autocomplete="off" placeholder="e.g. CC-4821" required>
             <label for="vehicle-make">Make</label>
             <input id="vehicle-make" name="vehicleMake" type="text" placeholder="e.g. Honda" required>
             <label for="vehicle-model">Model</label>
