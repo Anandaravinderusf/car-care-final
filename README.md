@@ -90,6 +90,6 @@ The application does not provide permanent data retention, guaranteed uptime, re
 3. Save and wait for GitHub Pages to publish. The pages use relative links and need no build command.
 4. Verify registration, login/MFA, portal navigation, and reset behavior at the published site.
 
-**Final deployment URL:** _Pending Group 14 publication._
+**Final deployment URL:** https://anandaravinderusf.github.io/car-care-final/
 
 See [REQUIREMENTS.md](./REQUIREMENTS.md), [requirements.html](./requirements.html), and [DEMO_SCRIPT.md](./DEMO_SCRIPT.md) for traceability and the presentation walkthrough.
