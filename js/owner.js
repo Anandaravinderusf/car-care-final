@@ -1,34 +1,20 @@
 (function () {
   "use strict";
 
-  const DAY_MS = 24 * 60 * 60 * 1000;
   let session;
   let ownedVehicles = [];
   let selectedVehicleId = null;
+  let selectedConversationId = null;
   let vehicleCatalog = [];
 
   function escape(value) {
     return window.CarCareUI.escapeHtml(value == null ? "" : value);
   }
 
-  function todayAtMidnight() {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return today;
-  }
-
-  function daysUntil(dateValue) {
-    const target = new Date(dateValue + "T00:00:00");
-    if (Number.isNaN(target.getTime())) return null;
-    return Math.ceil((target.getTime() - todayAtMidnight().getTime()) / DAY_MS);
-  }
-
   function partStatus(part) {
-    const remaining = daysUntil(part.expiryDate);
-    if (remaining === null) return { label: "Unknown", className: "neutral", remaining: null };
-    if (remaining < 0) return { label: "Expired", className: "expired", remaining };
-    if (remaining <= 30) return { label: "Due Soon", className: "due", remaining };
-    return { label: "OK", className: "ok", remaining };
+    const vehicle = ownedVehicles.find((item) => item.id === part.vehicleId);
+    const status = window.CarCareData.maintenanceStatus(part, vehicle);
+    return Object.assign({}, status, { label: status.status });
   }
 
   function getOwnerParts() {
@@ -48,7 +34,8 @@
     const newNotifications = [];
     const addNotification = (key, type, message, relatedId) => {
       if (existingKeys.has(key) || notifications.some((notification) =>
-        notification.recipientId === session.id && notification.relatedId === relatedId && notification.type === type
+        !notification.notificationKey && notification.recipientId === session.id &&
+        notification.relatedId === relatedId && notification.type === type
       )) return;
       existingKeys.add(key);
       newNotifications.push({
@@ -64,34 +51,55 @@
       });
     };
 
-    getOwnerParts().forEach((part) => {
-      const status = partStatus(part);
-      if (status.remaining === null || status.remaining > 30) return;
-      const vehicle = ownedVehicles.find((item) => item.id === part.vehicleId);
-      const key = "expiry-" + session.id + "-" + part.id + "-" + part.expiryDate;
-      const expiryCopy = status.remaining < 0
-        ? "expired " + Math.abs(status.remaining) + " days ago."
-        : status.remaining === 0
-          ? "expires today."
-          : "expires in " + status.remaining + " days.";
-      addNotification(
-        key,
-        "expiry-reminder",
-        (vehicle ? vehicle.vehicleMake + " " + vehicle.carModel + ": " : "") + part.partName + " " + expiryCopy,
-        part.id
-      );
-    });
+    if (!session.maintenanceRemindersMuted) {
+      getOwnerParts().forEach((part) => {
+        const status = partStatus(part);
+        if (!status.needsAttention) return;
+        const vehicle = ownedVehicles.find((item) => item.id === part.vehicleId);
+        const key = "maintenance-" + session.id + "-" + part.id + "-" + part.expiryDate + "-" + part.nextDueAtMileage;
+        const reasons = [];
+        if (status.daysRemaining !== null && status.daysRemaining <= 30) {
+          reasons.push(status.daysRemaining < 0 ? Math.abs(status.daysRemaining) + " days overdue" :
+            status.daysRemaining === 0 ? "due today by date" : "due in " + status.daysRemaining + " days");
+        }
+        if (status.milesRemaining !== null && status.milesRemaining <= 500) {
+          reasons.push(status.milesRemaining < 0 ? Math.abs(status.milesRemaining) + " miles overdue" :
+            status.milesRemaining === 0 ? "due at the current odometer reading" : "due in " + status.milesRemaining + " miles");
+        }
+        addNotification(
+          key,
+          status.status === "Overdue" ? "maintenance-overdue" : "maintenance-upcoming",
+          (vehicle ? vehicle.vehicleMake + " " + vehicle.carModel + ": " : "") + part.partName + " maintenance is " + reasons.join(" or ") + ".",
+          part.id
+        );
+      });
+    }
 
     window.CarCareData.get("serviceRequests")
       .filter((request) => request.ownerId === session.id)
       .forEach((request) => {
         const centerName = window.CarCareData.getServiceCenterName(request.serviceCenterId) || "Your service center";
+        const statusKey = "-" + (request.updatedAt || request.status);
+        const hasCenterStatusNotification = notifications.some((notification) =>
+          notification.recipientId === session.id &&
+          notification.relatedId === request.id &&
+          notification.notificationKey &&
+          notification.notificationKey.startsWith("center-") &&
+          notification.notificationKey.endsWith(statusKey)
+        );
+        if (hasCenterStatusNotification) return;
         const key = "request-" + request.id + "-" + request.status;
-        let type = "service-request";
-        let message = request.initiatedBy === "center"
-          ? centerName + " sent you a service request."
-          : "Your service request " + (request.orderNumber || "") + " is " + serviceRequestStatusLabel(request.status).toLowerCase() + ".";
-        if (request.status === "estimate-ready") {
+        let type = request.pickupDate && request.pickupTime ? "appointment" : "service-request";
+        let message = request.pickupDate && request.pickupTime
+          ? "Your pickup request with " + centerName + " was submitted for " + request.pickupDate + " at " + formatPickupTime(request.pickupTime) + "."
+          : request.initiatedBy === "center"
+            ? centerName + " sent you a service request."
+            : "Your service request " + (request.orderNumber || "") + " is " + serviceRequestStatusLabel(request.status).toLowerCase() + ".";
+        if (request.status === "accepted-by-owner") {
+          type = "appointment";
+          message = "Your pickup appointment with " + centerName + " is scheduled for " +
+            (request.pickupDate || "the selected date") + (request.pickupTime ? " at " + formatPickupTime(request.pickupTime) : "") + ".";
+        } else if (request.status === "estimate-ready") {
           type = "estimate-ready";
           message = centerName + " has prepared a service estimate for your vehicle.";
         } else if (request.status === "service-completed" || request.status === "completed") {
@@ -112,6 +120,11 @@
       .filter((payment) => payment.paymentSuccessful &&
         (historyIds.has(payment.serviceHistoryId) || payment.ownerId === session.id))
       .forEach((payment) => {
+        if (notifications.some((notification) =>
+          notification.recipientId === session.id &&
+          notification.relatedId === payment.id &&
+          notification.notificationKey === "payment-receipt-" + payment.id
+        )) return;
         addNotification(
           "payment-" + payment.id,
           "payment-receipt",
@@ -144,9 +157,15 @@
     }
     target.innerHTML = visible.map((notification) => {
       const typeLabels = {
+        "maintenance-overdue": "Overdue maintenance",
+        "maintenance-upcoming": "Upcoming maintenance",
         "expiry-reminder": "Part expiry reminder",
         "service-reminder": "Service reminder",
         "service-request": "Service request",
+        appointment: "Appointment update",
+        "vehicle-approved": "Vehicle approved",
+        "vehicle-rejected": "Vehicle review",
+        message: "New message",
         "estimate-ready": "Estimate ready",
         "service-completed": "Service completed",
         "payment-receipt": "Payment receipt"
@@ -154,8 +173,8 @@
       return "<article class=\"owner-notification " + (notification.read ? "" : "unread") + "\">" +
         "<span class=\"owner-notification-icon\" aria-hidden=\"true\">" + notificationIcon(notification.type) + "</span>" +
         "<div class=\"owner-notification-copy\"><strong>" + escape(typeLabels[notification.type] || "Vehicle update") + "</strong>" +
-        "<p>" + escape(notification.message) + "</p><small>" + window.CarCareUI.formatDate(notification.createdAt.slice(0, 10)) +
-        (notification.simulated || ["expiry-reminder", "service-reminder"].includes(notification.type) ? " · In-app · Email/SMS simulated" : "") + "</small></div>" +
+        "<p>" + escape(notification.message) + "</p><small>" + formatTimestamp(notification.createdAt) +
+        (notification.simulated || ["expiry-reminder", "service-reminder", "maintenance-overdue", "maintenance-upcoming"].includes(notification.type) ? " · In-app · Email/SMS simulated" : "") + "</small></div>" +
         (notification.read ? "<span class=\"read-label\">Read</span>" : "<button class=\"notification-read-button\" type=\"button\" data-mark-read=\"" + escape(notification.id) + "\">Mark as read</button>") +
         "</article>";
     }).join("");
@@ -169,14 +188,20 @@
     return "!";
   }
 
+  function formatTimestamp(value) {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? "Time unavailable" : date.toLocaleString();
+  }
+
   function renderVehicleCard(vehicle, target) {
     const vehicleParts = window.CarCareData.get("parts").filter((part) => part.vehicleId === vehicle.id);
-    const attentionCount = vehicleParts.filter((part) => partStatus(part).remaining !== null && partStatus(part).remaining <= 30).length;
+    const attentionCount = vehicleParts.filter((part) => partStatus(part).needsAttention).length;
     const verified = vehicle.approvalStatus === "approved" && vehicle.verificationStatus === "verified";
     const rejected = vehicle.approvalStatus === "rejected" || vehicle.verificationStatus === "rejected";
     return "<button class=\"owner-vehicle-card\" type=\"button\" data-open-vehicle=\"" + escape(vehicle.id) + "\">" +
       "<span class=\"vehicle-card-icon\" aria-hidden=\"true\">▣</span><span class=\"vehicle-card-content\"><strong>" +
       escape(vehicle.year + " " + vehicle.vehicleMake + " " + vehicle.carModel) + "</strong><small>" + escape(vehicle.registrationNumber || vehicle.vehicleNumber) +
+      " · " + (Number.isSafeInteger(vehicle.currentMileage) ? vehicle.currentMileage.toLocaleString() + " mi" : "Mileage not recorded") +
       "</small><span class=\"vehicle-card-status\">" + (!verified
         ? "<span class=\"table-status " + (rejected ? "expired" : "due") + "\">" + (rejected ? "Verification rejected" : "Pending admin verification") + "</span>"
         : "<span class=\"table-status ok\">" + attentionCount + " item" + (attentionCount === 1 ? "" : "s") + " need attention</span>") +
@@ -204,6 +229,11 @@
     document.getElementById("selected-vehicle-title").textContent = vehicle.year + " " + vehicle.vehicleMake + " " + vehicle.carModel;
     document.getElementById("selected-vehicle-meta").textContent =
       "Registration " + (vehicle.registrationNumber || vehicle.vehicleNumber) + " · VIN " + vehicle.vin;
+    document.getElementById("selected-vehicle-mileage").textContent =
+      Number.isSafeInteger(vehicle.currentMileage) ? vehicle.currentMileage.toLocaleString() + " mi" : "Not recorded";
+    document.getElementById("owner-mileage-input").value =
+      Number.isSafeInteger(vehicle.currentMileage) ? String(vehicle.currentMileage) : "";
+    document.getElementById("owner-mileage-message").textContent = "";
     const verified = vehicle.approvalStatus === "approved" && vehicle.verificationStatus === "verified";
     const rejected = vehicle.approvalStatus === "rejected" || vehicle.verificationStatus === "rejected";
     const verificationNotice = document.getElementById("pending-review-notice");
@@ -216,11 +246,18 @@
     const tbody = document.getElementById("selected-vehicle-parts");
     tbody.innerHTML = vehicleParts.map((part) => {
       const status = partStatus(part);
-      const dayLabel = status.remaining === null ? "—" : status.remaining < 0
-        ? Math.abs(status.remaining) + " days overdue"
-        : status.remaining + " days";
-      return "<tr><td><strong>" + escape(part.partName) + "</strong></td><td>" + window.CarCareUI.formatDate(part.installDate) +
-        "</td><td>" + window.CarCareUI.formatDate(part.expiryDate) + "</td><td>" + dayLabel +
+      const dateLabel = status.daysRemaining === null ? "Not set" : window.CarCareUI.formatDate(part.expiryDate) +
+        (status.daysRemaining < 0 ? " · " + Math.abs(status.daysRemaining) + "d overdue" :
+          status.daysRemaining <= 30 ? " · " + status.daysRemaining + "d" : "");
+      const mileageLabel = status.nextDueAtMileage === null ? "Not set" :
+        status.nextDueAtMileage.toLocaleString() + " mi" +
+        (status.milesRemaining !== null ? " · " + (status.milesRemaining < 0 ? Math.abs(status.milesRemaining) + " mi overdue" : status.milesRemaining + " mi left") : "");
+      return "<tr><td><strong>" + escape(part.partName) + "</strong><small class=\"maintenance-interval-note\">Sample interval: " +
+        (part.maintenanceIntervalMonths ? escape(part.maintenanceIntervalMonths + " months") : "") +
+        (part.maintenanceIntervalMonths && part.maintenanceIntervalMiles ? " / " : "") +
+        (part.maintenanceIntervalMiles ? escape(Number(part.maintenanceIntervalMiles).toLocaleString() + " mi") : "") +
+        " · confirm with vehicle guidance</small></td><td>" + window.CarCareUI.formatDate(part.installDate) +
+        "</td><td>" + dateLabel + "</td><td>" + mileageLabel +
         "</td><td><span class=\"table-status " + status.className + "\">" + status.label + "</span></td></tr>";
     }).join("");
     document.getElementById("no-parts-message").classList.toggle("hidden", vehicleParts.length > 0);
@@ -259,6 +296,53 @@
     document.getElementById("profile-ssn").textContent = window.CarCareUI.maskSsn(session.ssn);
   }
 
+  function renderReminderBanner() {
+    const reminders = getOwnerParts().map((part) => ({ part, status: partStatus(part) }))
+      .filter(({ status }) => status.needsAttention);
+    const banner = document.getElementById("reminder-banner");
+    banner.classList.toggle("hidden", reminders.length === 0);
+    if (!reminders.length) return;
+    document.getElementById("reminder-banner-title").textContent =
+      reminders.length + " maintenance item" + (reminders.length === 1 ? " needs" : "s need") + " your attention";
+    document.getElementById("reminder-banner-text").textContent = reminders.map(({ part, status }) => {
+      const causes = [];
+      if (status.daysRemaining !== null && status.daysRemaining <= 30) {
+        causes.push(status.daysRemaining < 0 ? Math.abs(status.daysRemaining) + " days overdue" : status.daysRemaining + " days");
+      }
+      if (status.milesRemaining !== null && status.milesRemaining <= 500) {
+        causes.push(status.milesRemaining < 0 ? Math.abs(status.milesRemaining) + " miles overdue" : status.milesRemaining + " miles");
+      }
+      return part.partName + " (" + causes.join(" / ") + ")";
+    }).join(" · ");
+  }
+
+  function initMileageForm() {
+    const form = document.getElementById("owner-mileage-form");
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      const message = document.getElementById("owner-mileage-message");
+      const mileageValue = form.elements.mileage.value.trim();
+      const mileage = Number(mileageValue);
+      if (!mileageValue || !Number.isSafeInteger(mileage) || mileage < 0 || mileage > 9999999) {
+        message.textContent = "Enter a whole odometer reading from 0 to 9,999,999.";
+        return;
+      }
+      try {
+        window.CarCareData.updateVehicleMileage(selectedVehicleId, mileage, session.id);
+        ownedVehicles = window.CarCareData.get("vehicles").filter((vehicle) => vehicle.ownerId === session.id);
+        renderVehicles();
+        renderVehicleDetails(selectedVehicleId);
+        renderRequestOptionsForVehicle(document.getElementById("request-vehicle").value);
+        notifyForOwnerActivity();
+        refreshNotificationViews();
+        renderReminderBanner();
+        window.CarCareUI.toast("Odometer reading updated.", "success");
+      } catch (error) {
+        message.textContent = error.message;
+      }
+    });
+  }
+
   function setActiveView(viewName) {
     document.querySelectorAll("[data-owner-view]").forEach((view) => {
       const active = view.dataset.ownerView === viewName;
@@ -269,7 +353,9 @@
       button.classList.toggle("active", button.dataset.ownerTab === viewName);
     });
     if (viewName === "notifications") renderNotifications(document.getElementById("all-notifications"));
+    if (viewName === "notifications") document.getElementById("mute-maintenance-reminders").checked = Boolean(session.maintenanceRemindersMuted);
     if (viewName === "requests") renderServiceRequests();
+    if (viewName === "messages") renderOwnerConversations(selectedConversationId);
     if (viewName === "history") renderHistory();
     if (viewName === "profile") renderProfile();
     window.scrollTo(0, 0);
@@ -279,6 +365,7 @@
     const notifications = ownerNotifications();
     const unreadCount = notifications.filter((notification) => !notification.read).length;
     setUnreadCount(unreadCount);
+    document.getElementById("owner-message-unread").textContent = String(window.CarCareMessaging.unreadCount(session));
     document.getElementById("owner-request-count").textContent = String(activeOwnerRequests().length);
     renderNotifications(document.getElementById("dashboard-notifications"), 4);
     if (!document.getElementById("owner-notifications").hidden) {
@@ -393,8 +480,9 @@
     const parts = window.CarCareData.get("parts").filter((part) => part.vehicleId === vehicle.id);
     partsTarget.innerHTML = parts.length ? parts.map((part) => {
       const status = partStatus(part);
-      const checked = status.remaining !== null && status.remaining <= 30 ? " checked" : "";
-      return "<label class=\"request-part-option\"><input type=\"checkbox\" name=\"requestPart\" value=\"" + escape(part.id) + "\"" + checked + "><span><strong>" + escape(part.partName) + "</strong><small>" + status.label + " · expires " + window.CarCareUI.formatDate(part.expiryDate) + "</small></span></label>";
+      const checked = status.needsAttention ? " checked" : "";
+      return "<label class=\"request-part-option\"><input type=\"checkbox\" name=\"requestPart\" value=\"" + escape(part.id) + "\"" + checked + "><span><strong>" + escape(part.partName) + "</strong><small>" + status.label + " · date " + window.CarCareUI.formatDate(part.expiryDate) +
+        (status.nextDueAtMileage !== null ? " · " + status.nextDueAtMileage.toLocaleString() + " mi" : "") + "</small></span></label>";
     }).join("") : "<p class=\"owner-empty-state\">No part records found. Describe the issue in the notes field.</p>";
 
     const centers = getServiceCenters(vehicle);
@@ -415,9 +503,24 @@
     return prefix + String(nextNumber).padStart(5, "0");
   }
 
-  function validPickupDateTime(date, time) {
+  function appointmentConflict(serviceCenterId, date, time, excludeRequestId) {
+    return window.CarCareData.get("serviceRequests").some((request) =>
+      request.id !== excludeRequestId &&
+      request.serviceCenterId === serviceCenterId &&
+      request.pickupDate === date &&
+      request.pickupTime === time &&
+      !["completed", "service-completed", "paid", "declined", "cancelled"].includes(request.status)
+    );
+  }
+
+  function validPickupDateTime(date, time, serviceCenterId, excludeRequestId) {
     if (!date) return "Choose a preferred pickup date.";
     if (!time) return "Choose a preferred pickup time.";
+    const dateParts = /^\d{4}-\d{2}-\d{2}$/.exec(date);
+    const parsedDate = dateParts ? new Date(date + "T00:00:00") : null;
+    if (!parsedDate || Number.isNaN(parsedDate.getTime()) || localDateString(parsedDate) !== date) {
+      return "Enter a valid pickup date.";
+    }
     const today = new Date();
     const todayString = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, "0"), String(today.getDate()).padStart(2, "0")].join("-");
     if (date < todayString) return "Pickup date must be today or a future date.";
@@ -428,6 +531,9 @@
     if (date === todayString) {
       const nowMinutes = today.getHours() * 60 + today.getMinutes();
       if (minutes < nowMinutes) return "Choose a pickup time later than the current time.";
+    }
+    if (serviceCenterId && appointmentConflict(serviceCenterId, date, time, excludeRequestId)) {
+      return "That service center already has an appointment at this time. Choose another slot.";
     }
     return "";
   }
@@ -494,6 +600,11 @@
         const part = window.CarCareData.get("parts").find((entry) => entry.id === partId);
         return part ? part.partName : partId;
       });
+      const serviceOptions = (request.serviceOptions || []).map((option) => ({
+        inspection: "Inspection / diagnostics",
+        "routine-maintenance": "Routine maintenance",
+        repair: "Repair"
+      }[option] || option));
       const isIncoming = request.initiatedBy === "center" && request.status === "requested";
       const canCancel = request.initiatedBy !== "center" && ["requested", "accepted-by-owner"].includes(request.status);
       const estimateItems = Array.isArray(request.estimateItems) ? request.estimateItems : [];
@@ -524,16 +635,59 @@
         escape(request.orderNumber || request.id) + "</h2><p>" + escape(vehicle ? vehicle.year + " " + vehicle.vehicleMake + " " + vehicle.carModel : "Vehicle") +
         " · " + escape(centerName) + "</p></div><span class=\"table-status " + (["declined", "cancelled"].includes(request.status) ? "expired" : request.status === "paid" ? "ok" : "due") + "\">" + serviceRequestStatusLabel(request.status) + "</span></div>" +
         (requestedParts.length ? "<p class=\"request-parts-summary\"><strong>Requested checks:</strong> " + escape(requestedParts.join(", ")) + "</p>" : "") +
+        (serviceOptions.length ? "<p class=\"request-parts-summary\"><strong>Service options:</strong> " + escape(serviceOptions.join(", ")) + "</p>" : "") +
         (request.issue ? "<p class=\"request-parts-summary\"><strong>Notes:</strong> " + escape(request.issue) + "</p>" : "") + pickupInfo +
         estimateMarkup +
         paymentMarkup + receiptMarkup + reportMarkup +
         requestProgressMarkup(request) +
         (isIncoming ? "<div class=\"incoming-request-actions\"><button class=\"button button-primary button-small\" type=\"button\" data-accept-request=\"" + escape(request.id) + "\">Accept and choose pickup</button><button class=\"button button-outline button-small\" type=\"button\" data-decline-request=\"" + escape(request.id) + "\">Decline</button></div>" : "") +
+        "<div class=\"request-cancel-action\"><button class=\"link-button\" type=\"button\" data-open-thread=\"" + escape(request.id) + "\">Message " + escape(centerName) + (window.CarCareMessaging.unreadCount(session) && window.CarCareMessaging.messagesFor(request.id, session).some((message) => message.recipientRole === "owner" && message.recipientId === session.id && !message.readAt) ? " · Unread" : "") + "</button></div>" +
         (canCancel ? "<div class=\"request-cancel-action\"><button class=\"link-button\" type=\"button\" data-cancel-request=\"" + escape(request.id) + "\">Cancel request</button></div>" : "") +
         "<form class=\"center-accept-form hidden\" data-accept-form=\"" + escape(request.id) + "\" novalidate><p class=\"owner-inline-note\">Choose a pickup slot between 8:00 AM and 5:00 PM.</p><label>Pickup date<input name=\"pickupDate\" type=\"date\" min=\"" + escape(localDateString()) + "\" required></label><label>Pickup time<input name=\"pickupTime\" type=\"time\" min=\"08:00\" max=\"17:00\" required></label><label>Pickup address<input name=\"pickupAddress\" type=\"text\" value=\"" + escape(session.address || "") + "\" required></label><div class=\"form-message\" data-accept-message role=\"status\"></div><button class=\"button button-primary button-small\" type=\"submit\">Confirm pickup</button></form>" +
         "</article>";
     }).join("");
     target.innerHTML = html;
+  }
+
+  function renderOwnerConversations(activeRequestId) {
+    const list = document.getElementById("owner-conversation-list");
+    const panel = document.getElementById("owner-conversation-panel");
+    const requests = window.CarCareMessaging.threadsFor(session);
+    if (!requests.length) {
+      list.innerHTML = "<div class=\"owner-panel\"><div class=\"owner-empty-state\">Conversations with service centers appear after a service request is created.</div></div>";
+      panel.classList.add("hidden");
+      return;
+    }
+    list.innerHTML = requests.map((request) => {
+      const vehicle = ownedVehicles.find((item) => item.id === request.vehicleId);
+      const unread = window.CarCareMessaging.messagesFor(request.id, session).some((message) =>
+        message.recipientRole === "owner" && message.recipientId === session.id && !message.readAt
+      );
+      return "<article class=\"owner-conversation-card\"><div><strong>" + escape(window.CarCareData.getServiceCenterName(request.serviceCenterId) || "Service center") +
+        "</strong><small>" + escape(vehicle ? vehicle.year + " " + vehicle.vehicleMake + " " + vehicle.carModel : "Vehicle") +
+        " · " + escape(request.orderNumber || request.id) + (unread ? " · Unread" : "") +
+        "</small></div><button class=\"button button-outline button-small\" type=\"button\" data-open-thread=\"" + escape(request.id) + "\">Open conversation</button></article>";
+    }).join("");
+    if (!activeRequestId || !requests.some((request) => request.id === activeRequestId)) {
+      panel.classList.add("hidden");
+      panel.innerHTML = "";
+      return;
+    }
+    window.CarCareMessaging.markRead(activeRequestId, session);
+    const request = requests.find((item) => item.id === activeRequestId);
+    const vehicle = ownedVehicles.find((item) => item.id === request.vehicleId);
+    const messages = window.CarCareMessaging.messagesFor(activeRequestId, session);
+    panel.classList.remove("hidden");
+    panel.innerHTML = "<div class=\"owner-panel-heading\"><div><p class=\"eyebrow\">CONVERSATION · " + escape(request.orderNumber || request.id) +
+      "</p><h2>" + escape(window.CarCareData.getServiceCenterName(request.serviceCenterId) || "Service center") +
+      "</h2><p>" + escape(vehicle ? vehicle.year + " " + vehicle.vehicleMake + " " + vehicle.carModel : "Vehicle") +
+      "</p></div><button class=\"button button-quiet button-small\" type=\"button\" data-close-thread>Close</button></div>" +
+      "<div class=\"conversation-history\">" + (messages.length ? messages.map((message) =>
+        "<article class=\"conversation-message " + (message.senderRole === "owner" ? "sent" : "received") + "\"><strong>" + escape(message.senderName) +
+        "</strong><p>" + escape(message.body) + "</p><small>" + formatTimestamp(message.createdAt) + "</small></article>"
+      ).join("") : "<div class=\"owner-empty-state\">No messages yet. Send a message to start the conversation.</div>") + "</div>" +
+      "<form class=\"conversation-compose\" data-message-form=\"" + escape(activeRequestId) + "\"><label for=\"owner-message-input\">Message</label><textarea id=\"owner-message-input\" name=\"body\" maxlength=\"2000\" rows=\"3\" required></textarea><p class=\"form-message\" data-message-error role=\"status\" aria-live=\"polite\"></p><button class=\"button button-primary button-small\" type=\"submit\">Send message</button></form>";
+    document.getElementById("owner-message-unread").textContent = String(window.CarCareMessaging.unreadCount(session));
   }
 
   function selectedEstimateItems(request, allWhenUnselected) {
@@ -588,8 +742,8 @@
     return "<section class=\"owner-report-receipt\"><p class=\"eyebrow\">REPORT SUBMITTED</p><h3>" + label + " · " + Number(report.rating) + " ★</h3><p>" + escape(report.message) + "</p><small>Reference: " + escape(report.id) + " · Sent to the Admin team</small></section>";
   }
 
-  function localDateString() {
-    const now = new Date();
+  function localDateString(value) {
+    const now = value ? new Date(value.getTime()) : new Date();
     return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
   }
 
@@ -599,32 +753,23 @@
     return (hours % 12 || 12) + ":" + String(minutes).padStart(2, "0") + " " + period;
   }
 
-  function addRequestNotification(recipientId, request, message, type) {
-    const notifications = window.CarCareData.get("notifications");
+  function withRequestNotification(notifications, recipientId, request, message, type) {
     const key = "request-update-" + request.id + "-" + type + "-" + request.status;
-    if (notifications.some((notification) => notification.notificationKey === key)) return;
-    notifications.push({
+    if (notifications.some((notification) => notification.notificationKey === key)) return notifications;
+    return notifications.concat({
       id: "notification-" + key,
       notificationKey: key,
       recipientId,
+      recipientRole: "center",
       serviceCenterId: request.serviceCenterId,
-      type,
+      type: type === "owner-service-request" ||
+        (type === "owner-response" && request.status === "accepted-by-owner") ? "appointment" : type,
       message,
       relatedId: request.id,
       createdAt: new Date().toISOString(),
       read: false,
       simulated: true
     });
-    window.CarCareData.save("notifications", notifications);
-  }
-
-  function notifyServiceCenter(recipientId, request, message, type) {
-    try {
-      addRequestNotification(recipientId, request, message, type);
-    } catch (error) {
-      console.error("Unable to save the service-center notification.", error);
-      window.CarCareUI.toast("The request was updated, but the service center notification could not be saved.", "error");
-    }
   }
 
   function initServiceRequestForm() {
@@ -666,25 +811,30 @@
         document.getElementById("service-request-message").textContent = "This vehicle is not verified. An administrator must approve it before it can be scheduled.";
         return;
       }
-      const dateError = validPickupDateTime(dateInput.value, timeInput.value);
-      if (dateError) {
-        document.getElementById("service-request-message").textContent = dateError;
-        return;
-      }
       const pickupAddress = form.elements.pickupAddress.value.trim();
       if (!pickupAddress) {
         document.getElementById("service-request-message").textContent = "Confirm the pickup address.";
         return;
       }
       const selectedPartIds = Array.from(form.querySelectorAll("input[name=\"requestPart\"]:checked")).map((input) => input.value);
+      const serviceOptions = Array.from(form.querySelectorAll("input[name=\"serviceOption\"]:checked")).map((input) => input.value);
       const issue = form.elements.issue.value.trim();
-      if (!selectedPartIds.length && !issue) {
-        document.getElementById("service-request-message").textContent = "Select at least one part to check or describe an issue.";
+      if (!serviceOptions.length) {
+        document.getElementById("service-request-message").textContent = "Select at least one available service option.";
+        return;
+      }
+      if (selectedPartIds.some((partId) => !window.CarCareData.get("parts").some((part) => part.id === partId && part.vehicleId === vehicle.id))) {
+        document.getElementById("service-request-message").textContent = "Choose part records belonging to the selected vehicle.";
         return;
       }
       const selectedCenter = form.querySelector("input[name=\"serviceCenterId\"]:checked");
       if (!selectedCenter) {
         document.getElementById("service-request-message").textContent = "Choose a service center for this request.";
+        return;
+      }
+      const dateError = validPickupDateTime(dateInput.value, timeInput.value, selectedCenter.value);
+      if (dateError) {
+        document.getElementById("service-request-message").textContent = dateError;
         return;
       }
 
@@ -697,6 +847,7 @@
         initiatedBy: "owner",
         status: "requested",
         requestedParts: selectedPartIds,
+        serviceOptions,
         issue,
         pickupDate: dateInput.value,
         pickupTime: timeInput.value,
@@ -704,8 +855,17 @@
         createdAt: new Date().toISOString()
       };
       try {
-        window.CarCareData.save("serviceRequests", window.CarCareData.get("serviceRequests").concat(request));
-        notifyServiceCenter(request.serviceCenterId, request, "New service request " + request.orderNumber + " from " + (session.ownerName || session.name) + ".", "owner-service-request");
+        const notifications = withRequestNotification(
+          window.CarCareData.get("notifications"),
+          request.serviceCenterId,
+          request,
+          "New service request " + request.orderNumber + " from " + (session.ownerName || session.name) + ".",
+          "owner-service-request"
+        );
+        window.CarCareData.saveMany({
+          serviceRequests: window.CarCareData.get("serviceRequests").concat(request),
+          notifications
+        });
         panel.classList.add("hidden");
         document.getElementById("request-confirmation").classList.remove("hidden");
         document.getElementById("confirmation-order-number").textContent = request.orderNumber;
@@ -731,20 +891,33 @@
     );
   }
 
-  function updateRequest(requestId, changes) {
+  function updateRequest(requestId, changes, centerUpdate) {
     const requests = window.CarCareData.get("serviceRequests");
     const request = requests.find((item) => item.id === requestId && item.ownerId === session.id);
     if (!request) throw new Error("This service request was not found in your account.");
     const updated = Object.assign({}, request, changes, { updatedAt: new Date().toISOString() });
     const nextRequests = requests.map((item) => item.id === requestId ? updated : item);
-    window.CarCareData.save("serviceRequests", nextRequests);
+    const updates = { serviceRequests: nextRequests };
+    if (centerUpdate) {
+      updates.notifications = withRequestNotification(
+        window.CarCareData.get("notifications"),
+        updated.serviceCenterId,
+        updated,
+        typeof centerUpdate.message === "function" ? centerUpdate.message(request, updated) : centerUpdate.message,
+        centerUpdate.type
+      );
+    }
+    window.CarCareData.saveMany(updates);
     return updated;
   }
 
   function declineCenterRequest(requestId) {
     try {
-      const request = updateRequest(requestId, { status: "declined", ownerRespondedAt: new Date().toISOString() });
-      notifyServiceCenter(request.serviceCenterId, request, (session.ownerName || session.name) + " declined service request " + request.orderNumber + ".", "owner-response");
+      const request = updateRequest(
+        requestId,
+        { status: "declined", ownerRespondedAt: new Date().toISOString() },
+        { type: "owner-response", message: (current) => (session.ownerName || session.name) + " declined service request " + (current.orderNumber || current.id) + "." }
+      );
       notifyForOwnerActivity();
       renderServiceRequests();
       refreshNotificationViews();
@@ -756,8 +929,11 @@
 
   function cancelOwnerRequest(requestId) {
     try {
-      const request = updateRequest(requestId, { status: "cancelled", cancelledAt: new Date().toISOString() });
-      notifyServiceCenter(request.serviceCenterId, request, (session.ownerName || session.name) + " cancelled service request " + request.orderNumber + ".", "owner-response");
+      const request = updateRequest(
+        requestId,
+        { status: "cancelled", cancelledAt: new Date().toISOString() },
+        { type: "owner-response", message: (current) => (session.ownerName || session.name) + " cancelled service request " + (current.orderNumber || current.id) + "." }
+      );
       notifyForOwnerActivity();
       renderServiceRequests();
       refreshNotificationViews();
@@ -767,10 +943,9 @@
     }
   }
 
-  function addOwnerEventNotification(key, type, message, relatedId) {
-    const notifications = window.CarCareData.get("notifications");
-    if (notifications.some((item) => item.notificationKey === key)) return;
-    notifications.push({
+  function withOwnerEventNotification(notifications, key, type, message, relatedId) {
+    if (notifications.some((item) => item.notificationKey === key)) return notifications;
+    return notifications.concat({
       id: "notification-" + key,
       notificationKey: key,
       recipientId: session.id,
@@ -781,7 +956,6 @@
       read: false,
       simulated: true
     });
-    window.CarCareData.save("notifications", notifications);
   }
 
   function handlePaymentMethodClick(event) {
@@ -869,22 +1043,36 @@
           ownerId: session.id,
           date: new Date().toISOString()
         };
-        window.CarCareData.save("payments", window.CarCareData.get("payments").concat(payment));
-        const updatedRequest = updateRequest(request.id, {
+        const requests = window.CarCareData.get("serviceRequests");
+        const currentRequest = requests.find((item) =>
+          item.id === request.id && item.ownerId === session.id && ["completed", "service-completed"].includes(item.status)
+        );
+        if (!currentRequest) throw new Error("This request is no longer eligible for payment.");
+        const updatedRequest = Object.assign({}, currentRequest, {
           status: "paid",
           paymentId: payment.id,
           paymentStatus: "paid",
-          paidAt: new Date().toISOString()
+          paidAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString()
         });
-        if (updatedRequest.serviceHistoryId) {
-          const history = window.CarCareData.get("serviceHistory").map((entry) =>
-            entry.id === updatedRequest.serviceHistoryId
-              ? Object.assign({}, entry, { paymentStatus: "Paid", paymentId: payment.id })
-              : entry
-          );
-          window.CarCareData.save("serviceHistory", history);
-        }
-        addOwnerEventNotification("payment-receipt-" + payment.id, "payment-receipt", "Payment receipt: $" + payment.amount.toFixed(2) + " for order " + (request.orderNumber || request.id) + " via " + method + ".", payment.id);
+        const history = window.CarCareData.get("serviceHistory").map((entry) =>
+          entry.id === updatedRequest.serviceHistoryId
+            ? Object.assign({}, entry, { paymentStatus: "Paid", paymentId: payment.id })
+            : entry
+        );
+        const notifications = withOwnerEventNotification(
+          window.CarCareData.get("notifications"),
+          "payment-receipt-" + payment.id,
+          "payment-receipt",
+          "Payment receipt: $" + payment.amount.toFixed(2) + " for order " + (request.orderNumber || request.id) + " via " + method + ".",
+          payment.id
+        );
+        window.CarCareData.saveMany({
+          payments: window.CarCareData.get("payments").concat(payment),
+          serviceRequests: requests.map((item) => item.id === request.id ? updatedRequest : item),
+          serviceHistory: history,
+          notifications
+        });
         renderServiceRequests();
         refreshNotificationViews();
         document.getElementById("owner-request-count").textContent = String(activeOwnerRequests().length);
@@ -1020,8 +1208,10 @@
             status: "parts-confirmed",
             selectedPartsForService,
             ownerConfirmedAt: new Date().toISOString()
+          }, {
+            type: "owner-response",
+            message: (current) => (session.ownerName || session.name) + " confirmed " + selectedPartsForService.length + " estimate item(s) for " + (current.orderNumber || current.id) + "."
           });
-          notifyServiceCenter(request.serviceCenterId, request, (session.ownerName || session.name) + " confirmed " + selectedPartsForService.length + " estimate item(s) for " + request.orderNumber + ".", "owner-response");
           renderServiceRequests();
           refreshNotificationViews();
           window.CarCareUI.toast("Selected parts confirmed. The service center can now start work.", "success");
@@ -1037,7 +1227,14 @@
       const date = form.elements.pickupDate.value;
       const time = form.elements.pickupTime.value;
       const address = form.elements.pickupAddress.value.trim();
-      const dateError = validPickupDateTime(date, time);
+      const currentRequest = window.CarCareData.get("serviceRequests").find((request) =>
+        request.id === form.dataset.acceptForm && request.ownerId === session.id && request.status === "requested"
+      );
+      if (!currentRequest || currentRequest.initiatedBy !== "center") {
+        message.textContent = "This service request is no longer waiting for a pickup selection.";
+        return;
+      }
+      const dateError = validPickupDateTime(date, time, currentRequest.serviceCenterId, currentRequest.id);
       if (dateError) {
         message.textContent = dateError;
         return;
@@ -1053,8 +1250,10 @@
           pickupTime: time,
           pickupAddress: address,
           ownerRespondedAt: new Date().toISOString()
+        }, {
+          type: "owner-response",
+          message: (current) => (session.ownerName || session.name) + " accepted " + (current.orderNumber || current.id) + " and selected a pickup time."
         });
-        notifyServiceCenter(request.serviceCenterId, request, (session.ownerName || session.name) + " accepted " + request.orderNumber + " and selected a pickup time.", "owner-response");
         notifyForOwnerActivity();
         renderServiceRequests();
         refreshNotificationViews();
@@ -1147,6 +1346,8 @@
       event.preventDefault();
       const registrationNumber = form.elements.registrationNumber.value.trim();
       const vin = vinField.value.trim().toUpperCase();
+      const mileageValue = form.elements.currentMileage.value.trim();
+      const currentMileage = Number(mileageValue);
       const unlisted = manualToggle.checked;
       const make = unlisted ? manualMake.value.trim() : catalogMake.value;
       const model = unlisted ? manualModel.value.trim() : catalogModel.value;
@@ -1163,6 +1364,10 @@
         document.getElementById("add-vehicle-message").textContent = "Enter a valid vehicle year.";
         return;
       }
+      if (!mileageValue || !Number.isSafeInteger(currentMileage) || currentMileage < 0 || currentMileage > 9999999) {
+        document.getElementById("add-vehicle-message").textContent = "Enter a whole odometer reading from 0 to 9,999,999.";
+        return;
+      }
       const vehicle = {
         id: "vehicle-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
         ownerId: session.id,
@@ -1172,6 +1377,7 @@
         vehicleMake: make,
         carModel: model,
         year,
+        currentMileage,
         approvalStatus: "pending",
         verificationStatus: "pending"
       };
@@ -1207,18 +1413,10 @@
     refreshNotificationViews();
     renderVehicles();
     initVehicleForm();
+    initMileageForm();
     initServiceRequestForm();
     initRequestActions();
-
-    const reminders = getOwnerParts().map((part) => ({ part, status: partStatus(part) }))
-      .filter(({ status }) => status.remaining !== null && status.remaining <= 30);
-    if (reminders.length) {
-      document.getElementById("reminder-banner").classList.remove("hidden");
-      document.getElementById("reminder-banner-title").textContent = reminders.length + " part" + (reminders.length === 1 ? " needs" : "s need") + " your attention";
-      document.getElementById("reminder-banner-text").textContent = reminders.map(({ part, status }) =>
-        part.partName + (status.remaining < 0 ? " (expired)" : status.remaining === 0 ? " (expires today)" : " (" + status.remaining + " days)")
-      ).join(" · ");
-    }
+    renderReminderBanner();
 
     document.querySelectorAll("[data-owner-tab]").forEach((control) => {
       control.addEventListener("click", function () {
@@ -1234,12 +1432,63 @@
       }
       const readButton = event.target.closest("[data-mark-read]");
       if (readButton) markNotificationRead(readButton.dataset.markRead);
+      const openThread = event.target.closest("[data-open-thread]");
+      if (openThread) {
+        selectedConversationId = openThread.dataset.openThread;
+        setActiveView("messages");
+        return;
+      }
+      if (event.target.closest("[data-close-thread]")) {
+        selectedConversationId = null;
+        renderOwnerConversations(null);
+      }
+    });
+    document.addEventListener("submit", function (event) {
+      const form = event.target.closest("[data-message-form]");
+      if (!form) return;
+      event.preventDefault();
+      const message = form.querySelector("[data-message-error]");
+      try {
+        window.CarCareMessaging.send(form.dataset.messageForm, session, form.elements.body.value);
+        renderOwnerConversations(form.dataset.messageForm);
+        refreshNotificationViews();
+      } catch (error) {
+        message.textContent = error.message;
+      }
     });
     document.getElementById("close-vehicle-details").addEventListener("click", function () {
       selectedVehicleId = null;
       document.getElementById("vehicle-details-panel").classList.add("hidden");
     });
     document.getElementById("mark-all-read").addEventListener("click", markAllNotificationsRead);
+    document.getElementById("mute-maintenance-reminders").addEventListener("change", function () {
+      try {
+        const users = window.CarCareData.get("users").map((user) =>
+          user.id === session.id ? Object.assign({}, user, { maintenanceRemindersMuted: this.checked }) : user
+        );
+        window.CarCareData.save("users", users);
+        session.maintenanceRemindersMuted = this.checked;
+        if (!this.checked) notifyForOwnerActivity();
+        refreshNotificationViews();
+        window.CarCareUI.toast(this.checked ? "Optional maintenance reminders muted." : "Maintenance reminders enabled.", "success");
+      } catch (error) {
+        this.checked = !this.checked;
+        window.CarCareUI.toast("Reminder preference could not be saved: " + error.message, "error");
+      }
+    });
+    window.addEventListener("storage", function (event) {
+      if (event.key !== "carcare.prototype.data.v2") return;
+      ownedVehicles = window.CarCareData.get("vehicles").filter((vehicle) => vehicle.ownerId === session.id);
+      const account = window.CarCareData.get("users").find((user) => user.id === session.id);
+      if (account) session = Object.assign({}, session, account);
+      renderVehicles();
+      if (selectedVehicleId) renderVehicleDetails(selectedVehicleId);
+      notifyForOwnerActivity();
+      refreshNotificationViews();
+      renderReminderBanner();
+      if (!document.getElementById("owner-messages").hidden) renderOwnerConversations(selectedConversationId);
+      if (!document.getElementById("owner-requests").hidden) renderServiceRequests();
+    });
     setActiveView("dashboard");
   }
 

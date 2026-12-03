@@ -23,6 +23,8 @@
     <nav class="center-tabs" aria-label="Service center sections">
       <button type="button" class="active" data-center-tab="dashboard">Dashboard</button>
       <button type="button" data-center-tab="requests">Service Requests <span id="request-nav-count">0</span></button>
+      <button type="button" data-center-tab="messages">Messages <span id="center-message-unread">0</span></button>
+      <button type="button" data-center-tab="notifications">Notifications <span id="center-notification-unread">0</span></button>
       <button type="button" data-center-tab="vehicles">Vehicle Information</button>
       <button type="button" data-center-tab="inventory">Inventory</button>
       <button type="button" data-center-tab="shipments">Part Shipments</button>
@@ -44,6 +46,16 @@
         <div class="center-table-wrap"><table class="center-table"><thead><tr><th>Order</th><th>Customer</th><th>Vehicle</th><th>Requested pickup</th><th>Status</th><th></th></tr></thead><tbody id="center-requests-table"></tbody></table></div>
       </section>
       <section class="center-panel hidden" id="request-detail-panel"></section>
+    </section>
+    <section class="center-view hidden" id="center-messages" data-center-view="messages">
+      <div class="center-section-heading"><div><p class="eyebrow">CUSTOMER CARE</p><h2>Messages</h2><p>Conversations are limited to owners and service-center staff on the associated request.</p></div></div>
+      <div id="center-conversation-list" class="center-conversation-list"></div>
+      <section class="center-panel hidden" id="center-conversation-panel"></section>
+    </section>
+    <section class="center-view hidden" id="center-notifications" data-center-view="notifications">
+      <div class="center-section-heading"><div><p class="eyebrow">STAY UP TO DATE</p><h2>Notifications</h2><p>In-app updates for maintenance, appointments, estimates, approvals, repairs, and messages.</p></div></div>
+      <p class="center-inline-note">Email and SMS delivery are simulated in this prototype.</p>
+      <div class="center-panel"><div id="center-notification-list" class="center-notification-list"></div></div>
     </section>
     <section class="center-view hidden" id="center-vehicles" data-center-view="vehicles">
       <div class="center-section-heading"><div><p class="eyebrow">VEHICLE INFORMATION SYSTEM</p><h2>Vehicle Information</h2><p>Search a verified vehicle by registration number to review or update part records and service history.</p></div></div>
@@ -77,6 +89,7 @@
   <script src="js/data.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/auth.js"></script>
+  <script src="js/messaging.js"></script>
   <script src="js/center.js"></script>
 </body>
 </html>

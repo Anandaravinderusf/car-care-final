@@ -32,6 +32,7 @@ The Admin login also requires the six-digit code displayed in that account’s *
 4. On owner registration, use a unique email such as `carcare.owner.demo@example.test`, an eight-character-or-longer password, and fake contact/SSN information.
 5. To demonstrate a simulated VIN match, use fictional VIN `1MCARE00000000004` (Ford Escape, 2022) and registration number `CC-DEMO-7001`. This local sample is not a real VIN lookup.
 6. Keep the new vehicle and the seeded Lucid Air pending-review row available for the Admin presenter.
+7. Reset data provides both approved and pending vehicles with fictional current-mileage values and date/mileage maintenance statuses.
 
 ## Recording walkthrough
 
@@ -49,23 +50,26 @@ The Admin login also requires the six-digit code displayed in that account’s *
 1. Log in as `manager@carcare.demo` / `demo123` and open **Vehicle Information**.
 2. After Admin approval, search for the new vehicle by registration number. Because it has no assigned service center yet, saving its initial part records assigns it to this center.
 3. Add a few demo part records with a mix of expired, due-soon, and OK expiry dates, then save. Return to Dashboard and show the owner under **Customers needing service**.
-4. Select **Send Service Request**. Point out that the owner is notified and the generated order number appears in Service Requests.
-5. Open the request, select **Mark Car Picked Up**, then **Create Cost Estimate**. Add at least two parts and labor amounts, show the running total, and send the estimate.
+4. Open **Vehicle Information**, update the odometer to a higher whole-number reading, and try a lower reading to show that mileage cannot decrease. Point out that maintenance status considers both date due and mileage due.
+5. Select **Send Service Request**. Point out that the owner is notified and the generated order number appears in Service Requests.
+6. Open the request, select **Mark Car Picked Up**, then **Create Cost Estimate**. Add at least two parts and labor amounts, show the running total, and send the estimate.
 
 **Requirement IDs:** FR-04; FR-05; SR-01; SR-04; DR-01; DR-02; Use cases 3, 4, 5, 6, 8, and 10.
 
 ### 3. Owner notification, acceptance, and time validation — Presenter 3
 
 1. Log in as the new owner and show the center-request notification and the request under **Service Requests**.
-2. Choose **Accept and choose pickup**. Try **7:00 PM** first and show the 8:00 AM–5:00 PM validation error; then select a future date and an allowed time such as **3:00 PM**, confirm the home pickup address, and submit.
-3. Open the estimate, select the parts to service, check the total, and select **Confirm Service**.
+2. Choose **Accept and choose pickup**. Try a past date and **7:00 PM** to show validation; then select a future date and an allowed time such as **3:00 PM**, confirm the home pickup address, and submit.
+3. Open **Messages**, open the service request conversation, send a fictional message, and verify it appears in the center portal with a timestamp and unread indicator.
+4. If testing appointment conflicts, submit another request for the same center, date, and exact time; the duplicate slot should be rejected. Different centers or times remain available.
+5. Open the estimate, select the parts to service, check the total, and select **Confirm Service**.
 
 **Requirement IDs:** FR-02; FR-04; NFR-02; Use cases 6, 7, and 9.
 
 ### 4. Parts reservation and service completion — Presenter 2
 
 1. Return to the Manager account and reopen the confirmed request. Show reserved quantities in Inventory and the inventory activity entries for the order.
-2. Select **Start Service**. Enter or keep the suggested install and expiry dates for each changed part and select **Complete Service**.
+2. Select **Start Service**. Enter or keep the suggested install and date/mileage intervals for each changed part and select **Complete Service**.
 3. Show the request as Completed, the new expiry dates, the service-history record, and inventory on-hand quantities reduced with reservations cleared.
 
 **Requirement IDs:** NFR-03; SR-01; DR-01; DR-02; Use cases 5 and 10.
@@ -99,3 +103,5 @@ The Admin login also requires the six-digit code displayed in that account’s *
 ## Close
 
 Remind viewers that this is a static prototype: it uses browser localStorage, and email/SMS, payments, and MFA are simulated. Use **Reset demo data** after recording if the browser should return to the seeded starting state.
+
+The parts-expiration-before-replacement wording also appears as BR-06 in stakeholder notes, but conflicts with early repair of damaged parts and the case-study BR-06 about vehicle models. The prototype permits damaged-part repairs before estimated expiry; the replacement policy remains unresolved and should be confirmed with the stakeholder.

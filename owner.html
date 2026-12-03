@@ -24,6 +24,7 @@
       <button class="owner-nav-link active" type="button" data-owner-tab="dashboard"><span>⌂</span> Dashboard</button>
       <button class="owner-nav-link" type="button" data-owner-tab="vehicles"><span>▣</span> My Vehicles</button>
       <button class="owner-nav-link" type="button" data-owner-tab="requests"><span>↗</span> Service Requests</button>
+      <button class="owner-nav-link" type="button" data-owner-tab="messages"><span>✉</span> Messages <span id="owner-message-unread" class="notification-count">0</span></button>
       <button class="owner-nav-link" type="button" data-owner-tab="notifications"><span>♧</span> Notifications <span id="nav-unread-count" class="notification-count">0</span></button>
       <button class="owner-nav-link" type="button" data-owner-tab="history"><span>◷</span> Service History</button>
       <button class="owner-nav-link" type="button" data-owner-tab="profile"><span>♙</span> My Profile</button>
@@ -75,6 +76,7 @@
               <div><label for="catalog-year">Year</label><select id="catalog-year" name="year" required></select></div>
             </div>
             <label for="vehicle-number-input">Registration number</label><input id="vehicle-number-input" name="registrationNumber" type="text" autocomplete="off" placeholder="e.g. CC-4821" required>
+            <label for="vehicle-mileage-input">Current odometer mileage</label><input id="vehicle-mileage-input" name="currentMileage" type="number" min="0" max="9999999" step="1" placeholder="e.g. 68420" required>
             <label class="owner-check-option"><input id="unlisted-model" name="unlisted" type="checkbox"><span>Enter make, model, and year manually</span></label>
             <div id="manual-model-fields" class="hidden">
               <p class="owner-inline-note">Manually entered details are saved as <strong>Pending admin verification</strong> and cannot be scheduled until approved.</p>
@@ -90,8 +92,16 @@
         <section class="owner-panel hidden" id="vehicle-details-panel">
           <div class="owner-panel-heading"><div><p class="eyebrow">VEHICLE DETAILS</p><h2 id="selected-vehicle-title">Part status</h2><p id="selected-vehicle-meta"></p></div><button class="button button-quiet button-small" id="close-vehicle-details" type="button">Close</button></div>
           <div id="pending-review-notice" class="owner-inline-note hidden"></div>
+          <section class="owner-mileage-panel">
+            <div><p class="eyebrow">ODOMETER</p><p>Current reading: <strong id="selected-vehicle-mileage">Not recorded</strong></p></div>
+            <form id="owner-mileage-form" class="owner-mileage-form" novalidate>
+              <label for="owner-mileage-input">Update mileage</label><input id="owner-mileage-input" name="mileage" type="number" min="0" max="9999999" step="1" required>
+              <button class="button button-outline button-small" type="submit">Save mileage</button>
+              <p class="form-message" id="owner-mileage-message" role="status" aria-live="polite"></p>
+            </form>
+          </section>
           <div id="vehicle-parts-content">
-            <div class="owner-table-wrap"><table class="owner-table"><thead><tr><th>Part</th><th>Installed</th><th>Expiry date</th><th>Days remaining</th><th>Status</th></tr></thead><tbody id="selected-vehicle-parts"></tbody></table></div>
+            <div class="owner-table-wrap"><table class="owner-table"><thead><tr><th>Part</th><th>Installed</th><th>Date due</th><th>Mileage due</th><th>Status</th></tr></thead><tbody id="selected-vehicle-parts"></tbody></table></div>
             <div id="no-parts-message" class="owner-empty-state hidden">No part information has been recorded for this vehicle yet.</div>
             <div class="vehicle-service-action"><p>Need maintenance? Choose what to check and request a pickup.</p><button class="button button-primary button-small" id="request-selected-vehicle-service" type="button">Request Service</button></div>
           </div>
@@ -108,6 +118,11 @@
             <p id="request-verification-help" class="owner-inline-note hidden">You have no verified vehicles yet. Submit a vehicle and wait for an administrator to approve it before scheduling an appointment.</p>
             <fieldset class="request-parts-fieldset"><legend>What should the service center check?</legend><div id="request-parts-options" class="request-parts-options"><p class="owner-empty-state">Choose a vehicle to see its parts.</p></div></fieldset>
             <label for="request-issue">Other issue or pickup notes <span class="owner-optional-label">(optional)</span></label><textarea id="request-issue" name="issue" rows="3" placeholder="Describe a concern you’d like the service center to inspect"></textarea>
+            <fieldset class="request-parts-fieldset"><legend>Available service options</legend><div class="request-service-options">
+              <label class="request-part-option"><input type="checkbox" name="serviceOption" value="inspection"><span><strong>Inspection / diagnostics</strong><small>Check a concern and recommend next steps.</small></span></label>
+              <label class="request-part-option"><input type="checkbox" name="serviceOption" value="routine-maintenance"><span><strong>Routine maintenance</strong><small>Review due-date and odometer-based maintenance.</small></span></label>
+              <label class="request-part-option"><input type="checkbox" name="serviceOption" value="repair"><span><strong>Repair</strong><small>Assess reported damage or a repair need.</small></span></label>
+            </div></fieldset>
             <label for="request-pickup-date">Preferred pickup date</label><input id="request-pickup-date" name="pickupDate" type="date" required>
             <label for="request-pickup-time">Preferred pickup time</label><input id="request-pickup-time" name="pickupTime" type="time" min="08:00" max="17:00" required>
             <p class="owner-field-hint">Pickups are available between 8:00 AM and 5:00 PM.</p>
@@ -123,8 +138,15 @@
         <div class="owner-request-list" id="owner-request-list"></div>
       </section>
 
+      <section class="owner-view" id="owner-messages" data-owner-view="messages" hidden>
+        <div class="owner-page-heading"><div><p class="eyebrow">CUSTOMER CARE</p><h1>Messages<span class="heading-period">.</span></h1><p>Private conversations with service centers connected to your requests.</p></div></div>
+        <div id="owner-conversation-list" class="owner-conversation-list"></div>
+        <section class="owner-panel hidden" id="owner-conversation-panel"></section>
+      </section>
+
       <section class="owner-view" id="owner-notifications" data-owner-view="notifications" hidden>
         <div class="owner-page-heading"><div><p class="eyebrow">STAY UP TO DATE</p><h1>Notifications<span class="heading-period">.</span></h1><p>Service and vehicle reminders for your account.</p></div><button class="button button-outline" id="mark-all-read" type="button">Mark all as read</button></div>
+        <label class="owner-reminder-preference"><input id="mute-maintenance-reminders" type="checkbox"><span>Mute optional maintenance reminders</span></label>
         <div class="owner-panel"><div id="all-notifications" class="owner-notification-list"></div></div>
         <p class="prototype-note">Email and SMS delivery are simulated. Notifications appear only in this prototype.</p>
       </section>
@@ -155,6 +177,7 @@
   <script src="js/data.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/auth.js"></script>
+  <script src="js/messaging.js"></script>
   <script src="js/owner.js"></script>
 </body>
 </html>

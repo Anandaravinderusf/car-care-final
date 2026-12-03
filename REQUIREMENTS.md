@@ -70,11 +70,23 @@ These interview IDs are distinguished from the similarly numbered Assignment 4 a
 - **BR-05** Managers and admins have access to functions regular users do not (role-based access).
 - **BR-06** A new vehicle model must be added to the system before it can be scheduled for service (open question Q-04: allow manual entry of an unlisted vehicle, flagged for admin review).
 
+## 7.1 Clarification required: parts replacement timing
+
+The latest stakeholder note also labels “parts should expire before replacement” as **BR-06**. This collides with the case-study BR-06 above and with the workflow that permits repairing or replacing a damaged part before its estimated expiry. The prototype preserves damaged-part repairs and does not enforce an expiration-only replacement rule. Date and mileage intervals are estimates used for maintenance status and reminders, not a confirmed replacement policy. The stakeholder must clarify the intended rule and canonical requirement ID.
+
 ## 8. Constraints
 
 - **C-01** Individual accounts only; admin needs to create, disable, and reset accounts.
 - **C-02** Admin access needs a second auth step plus a recovery process for a lost device.
 - **C-03 / C-04** Vehicle model data cannot be static; there must be an ongoing way to add new models.
+
+## 8.1 Connected workflow implementation notes
+
+- Vehicle records include a current odometer reading and an append-only reading history. Owners can update their own vehicles; authorized service-center users can update vehicles assigned to or requested at their center. Readings cannot decrease.
+- Maintenance status uses both the stored date due and mileage due. Completing a repair updates the affected part intervals and due values while appending service history.
+- Owner and service-center messages are scoped to a service request, timestamped, and shown only to the request owner or its assigned center through the normal portals. This is a demo access boundary, not production security.
+- Appointment requests require a verified vehicle, a future date, and an 8:00 AM–5:00 PM time. An exact date/time collision at the same demo service center is rejected; slot duration and center operating calendars are not modeled.
+- Notifications are in-app only. Email/SMS delivery and optional maintenance reminder muting are simulated.
 
 ## 9. Use cases from the case study (Group 14 UML)
 

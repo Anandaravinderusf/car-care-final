@@ -440,6 +440,12 @@
         showMessage("vehicle-message", "Enter a valid vehicle year.", false);
         return;
       }
+      const mileageValue = vehicleForm.elements.currentMileage.value.trim();
+      const currentMileage = Number(mileageValue);
+      if (!mileageValue || !Number.isSafeInteger(currentMileage) || currentMileage < 0 || currentMileage > 9999999) {
+        showMessage("vehicle-message", "Enter a whole odometer reading from 0 to 9,999,999.", false);
+        return;
+      }
       const vehicle = {
         id: makeId("vehicle"),
         ownerId: newlyRegisteredUser.id,
@@ -449,6 +455,7 @@
         vehicleMake: vehicleForm.elements.vehicleMake.value.trim(),
         carModel: vehicleForm.elements.carModel.value.trim(),
         year,
+        currentMileage,
         approvalStatus: "pending",
         verificationStatus: "pending"
       };

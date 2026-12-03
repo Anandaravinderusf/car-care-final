@@ -8,6 +8,7 @@
     const centerId = session.serviceCenterId;
     const escape = window.CarCareUI.escapeHtml;
     let activeRequestId = null;
+    let activeConversationId = null;
 
     function getData(collection) {
       return window.CarCareData.get(collection);
@@ -72,11 +73,12 @@
     }
 
     function partState(part) {
-      const days = dateDiff(part.expiryDate);
-      if (days === null) return { days: null, status: "Unknown", className: "due" };
-      if (days < 0) return { days, status: "Expired", className: "expired" };
-      if (days <= 30) return { days, status: "Due soon", className: "due" };
-      return { days, status: "OK", className: "ok" };
+      const state = window.CarCareData.maintenanceStatus(part, vehicleFor(part.vehicleId));
+      return Object.assign({}, state, {
+        days: state.daysRemaining,
+        status: state.status,
+        className: state.className
+      });
     }
 
     function statusLabel(status) {
@@ -215,14 +217,14 @@
         (owner.vehicles.length ? "<small>Vehicles: " + escape(owner.vehicles.join(", ")) + "</small>" : "") + "</div>";
     }
 
-    function notifyOwner(ownerId, request, type, message) {
-      const notifications = getData("notifications");
+    function withOwnerNotification(notifications, ownerId, request, type, message) {
       const notificationKey = "center-" + type + "-" + request.id + "-" + (request.updatedAt || request.status);
-      if (notifications.some((item) => item.notificationKey === notificationKey)) return;
-      notifications.push({
+      if (notifications.some((item) => item.notificationKey === notificationKey)) return notifications;
+      return notifications.concat({
         id: "notification-" + notificationKey,
         notificationKey,
         recipientId: ownerId,
+        recipientRole: "owner",
         type,
         message,
         relatedId: request.id,
@@ -230,15 +232,26 @@
         read: false,
         simulated: true
       });
-      saveData("notifications", notifications);
     }
 
-    function writeRequest(requestId, update) {
+    function writeRequest(requestId, update, ownerNotification) {
       const requests = getData("serviceRequests");
       const current = requests.find((request) => request.id === requestId && request.serviceCenterId === centerId);
       if (!current) throw new Error("This service request is no longer available to your center.");
       const next = Object.assign({}, current, update, { updatedAt: new Date().toISOString() });
-      saveData("serviceRequests", requests.map((request) => request.id === requestId ? next : request));
+      const updates = {
+        serviceRequests: requests.map((request) => request.id === requestId ? next : request)
+      };
+      if (ownerNotification) {
+        updates.notifications = withOwnerNotification(
+          getData("notifications"),
+          next.ownerId,
+          next,
+          ownerNotification.type,
+          ownerNotification.message
+        );
+      }
+      window.CarCareData.saveMany(updates);
       return next;
     }
 
@@ -268,27 +281,30 @@
       const parts = getData("parts");
       return vehicles.map((vehicle) => {
         const attention = parts.filter((part) => part.vehicleId === vehicle.id).map((part) => ({ part, state: partState(part) }))
-          .filter((item) => item.state.days !== null && item.state.days <= 30)
-          .sort((left, right) => left.state.days - right.state.days);
+          .filter((item) => item.state.needsAttention)
+          .sort((left, right) => Number(right.state.overdue) - Number(left.state.overdue));
         return { vehicle, owner: ownerFor(vehicle.ownerId), attention };
       }).filter((item) => item.attention.length)
-        .sort((left, right) => left.attention[0].state.days - right.attention[0].state.days);
+        .sort((left, right) => Number(right.attention[0].state.overdue) - Number(left.attention[0].state.overdue));
     }
 
     function renderFollowups() {
       const items = urgencyItems();
       document.getElementById("follow-up-count").textContent = String(items.length);
       document.getElementById("center-followups").innerHTML = items.length ? items.map(({ vehicle, owner, attention }) => {
-        const urgency = attention.some(({ state }) => state.days < 0);
+        const urgency = attention.some(({ state }) => state.overdue);
         const openRequest = requestsForCenter().some((request) =>
           request.vehicleId === vehicle.id && !["completed", "service-completed", "paid", "declined", "cancelled"].includes(request.status)
         );
         return "<article class=\"center-followup-card\"><div class=\"center-followup-main\"><div><span class=\"table-status " + (urgency ? "expired" : "due") + "\">" + (urgency ? "Needs attention now" : "Due within 30 days") + "</span><h3>" + escape(vehicleLabel(vehicle)) + " <small>" + escape(vehicle.vehicleNumber) + "</small></h3>" + customerMarkup(owner) + "</div><div class=\"center-due-parts\">" + attention.map(({ part, state }) =>
-          "<span class=\"center-part-chip " + state.className + "\">" + escape(part.partName) + " · " + (state.days < 0 ? Math.abs(state.days) + "d overdue" : state.days === 0 ? "due today" : state.days + "d") + "</span>"
+          "<span class=\"center-part-chip " + state.className + "\">" + escape(part.partName) + " · " + (state.overdue
+            ? (state.daysRemaining !== null && state.daysRemaining < 0 ? Math.abs(state.daysRemaining) + "d overdue" : state.milesRemaining !== null ? Math.abs(state.milesRemaining) + " mi overdue" : "overdue")
+            : state.daysRemaining !== null && state.daysRemaining <= 30 ? state.daysRemaining + "d"
+              : state.milesRemaining !== null ? state.milesRemaining + " mi" : "due soon") + "</span>"
         ).join("") + "</div></div><div class=\"center-followup-actions\">" + (openRequest
           ? "<span class=\"center-inline-note\">An open request already exists for this vehicle.</span>"
           : "<button class=\"button button-primary button-small\" type=\"button\" data-send-request=\"" + escape(vehicle.id) + "\">Send Service Request</button>") + "</div></article>";
-      }).join("") : "<div class=\"center-empty-state\">No assigned vehicles have parts due within 30 days.</div>";
+      }).join("") : "<div class=\"center-empty-state\">No assigned vehicles have maintenance due by date or mileage.</div>";
     }
 
     function requestRows(requests, compact) {
@@ -375,23 +391,27 @@
       const items = selectedEstimateItems(request);
       if (!items.length) return "<div class=\"center-action-box\"><strong>No confirmed parts are selected.</strong><p>Ask the owner to confirm estimate items before completing service.</p></div>";
       const today = todayString();
+      const vehicle = vehicleFor(request.vehicleId);
       return "<div class=\"center-action-box\"><strong>Record completed parts and expiry dates</strong><p>Suggested expiry dates can be adjusted to match the installed part.</p><form class=\"center-completion-form\" data-complete-form=\"" + escape(request.id) + "\" novalidate>" +
-        items.map((item, index) => "<fieldset class=\"center-completion-part\" data-completion-part><legend>" + escape(item.partName) + " · $" + (Number(item.partCost || 0) + Number(item.laborCost || 0)).toFixed(2) + "</legend><input type=\"hidden\" name=\"itemId\" value=\"" + escape(item.id) + "\"><label>Install date<input type=\"date\" name=\"installDate\" value=\"" + today + "\" required></label><label>New expiry date<input type=\"date\" name=\"expiryDate\" value=\"" + suggestedExpiry(item.partName) + "\" required></label></fieldset>"
-        ).join("") + "<div class=\"form-message\" data-complete-message role=\"status\"></div><button class=\"button button-primary\" type=\"submit\">Complete Service</button></form></div>";
+        items.map((item) => {
+          const part = getData("parts").find((record) => record.id === item.partId && record.vehicleId === request.vehicleId);
+          const defaults = window.CarCareData.defaultMaintenanceIntervals(item.partName);
+          const intervalMonths = part ? part.maintenanceIntervalMonths : defaults.maintenanceIntervalMonths;
+          const intervalMiles = part ? part.maintenanceIntervalMiles : defaults.maintenanceIntervalMiles;
+          const dueDate = intervalMonths > 0 ? addMonths(new Date(today + "T00:00:00"), intervalMonths) : "";
+          return "<fieldset class=\"center-completion-part\" data-completion-part><legend>" + escape(item.partName) + " · $" + (Number(item.partCost || 0) + Number(item.laborCost || 0)).toFixed(2) +
+            "</legend><input type=\"hidden\" name=\"itemId\" value=\"" + escape(item.id) + "\"><label>Install date<input type=\"date\" name=\"installDate\" value=\"" + today + "\" required></label>" +
+            "<label>Next date due<input type=\"date\" name=\"expiryDate\" value=\"" + dueDate + "\"></label><label>Next interval (months)<input type=\"number\" name=\"intervalMonths\" min=\"0\" max=\"120\" step=\"1\" value=\"" + escape(intervalMonths) + "\" required></label>" +
+            "<label>Next interval (miles)<input type=\"number\" name=\"intervalMiles\" min=\"0\" max=\"500000\" step=\"1\" value=\"" + escape(intervalMiles) + "\" required></label>" +
+            "<small class=\"center-inline-note\">Installed at current odometer: " + (vehicle && Number.isSafeInteger(vehicle.currentMileage) ? vehicle.currentMileage.toLocaleString() + " mi" : "not recorded") +
+            ". Sample intervals must be confirmed with vehicle guidance.</small></fieldset>";
+        }).join("") + "<div class=\"form-message\" data-complete-message role=\"status\"></div><button class=\"button button-primary\" type=\"submit\">Complete Service</button></form></div>";
     }
 
     function addMonths(date, months) {
       const result = new Date(date.getFullYear(), date.getMonth() + months, date.getDate());
       if (result.getDate() !== date.getDate()) result.setDate(0);
       return localDate(result);
-    }
-
-    function suggestedExpiry(partName) {
-      const lower = partName.toLowerCase();
-      const months = lower.includes("oil") ? 6 : lower.includes("brake") ? 24 :
-        lower.includes("battery") ? 36 : lower.includes("tire") ? 60 :
-          lower.includes("filter") ? 12 : lower.includes("belt") ? 60 : 12;
-      return addMonths(new Date(), months);
     }
 
     function renderRequestDetail(requestId) {
@@ -410,14 +430,108 @@
       const estimate = estimateItemsFor(request);
       const total = estimate.reduce((sum, item) => sum + Number(item.partCost || 0) + Number(item.laborCost || 0), 0);
       panel.classList.remove("hidden");
-      panel.innerHTML = "<div class=\"center-detail-heading\"><div><p class=\"eyebrow\">REQUEST DETAILS</p><h2>" + escape(request.orderNumber || request.id) + "</h2><p>" + escape(vehicleLabel(vehicle)) + (vehicle ? " · " + escape(vehicle.registrationNumber || vehicle.vehicleNumber) : "") + "</p></div><div class=\"center-detail-tools\"><span class=\"table-status " + statusClass(request.status) + "\">" + escape(statusLabel(request.status)) + "</span><button class=\"button button-outline button-small\" type=\"button\" data-close-detail>Close</button></div></div>" +
+      panel.innerHTML = "<div class=\"center-detail-heading\"><div><p class=\"eyebrow\">REQUEST DETAILS</p><h2>" + escape(request.orderNumber || request.id) + "</h2><p>" + escape(vehicleLabel(vehicle)) + (vehicle ? " · " + escape(vehicle.registrationNumber || vehicle.vehicleNumber) : "") + "</p></div><div class=\"center-detail-tools\"><span class=\"table-status " + statusClass(request.status) + "\">" + escape(statusLabel(request.status)) + "</span><button class=\"button button-outline button-small\" type=\"button\" data-center-open-thread=\"" + escape(request.id) + "\">Message owner</button><button class=\"button button-outline button-small\" type=\"button\" data-close-detail>Close</button></div></div>" +
         "<div class=\"center-customer-detail\"><div><small>CUSTOMER</small>" + customerMarkup(owner) + "</div><div><small>VEHICLE</small><strong>" + escape(vehicleLabel(vehicle)) + "</strong><span>Registration: " + escape(vehicle ? vehicle.registrationNumber || vehicle.vehicleNumber : "Not available") + "</span><span>VIN: " + escape(vehicle ? vehicle.vin : "Not available") + "</span></div><div><small>PICKUP</small><strong>" + escape(request.pickupDate ? window.CarCareUI.formatDate(request.pickupDate) : "Not scheduled") + "</strong><span>" + escape(formatTime(request.pickupTime)) + "</span></div></div>" +
+        ((request.serviceOptions || []).length ? "<p class=\"center-requested-parts\"><strong>Service options:</strong> " + escape(request.serviceOptions.join(", ")) + "</p>" : "") +
         (requestedParts.length ? "<p class=\"center-requested-parts\"><strong>Owner requested checks:</strong> " + escape(requestedParts.join(", ")) + "</p>" : "") +
         (request.reason ? "<p class=\"center-requested-parts\"><strong>Request note:</strong> " + escape(request.reason) + "</p>" : "") +
         "<div class=\"center-workflow-content\">" + requestActionMarkup(request) + "</div>" +
         ((request.status === "car-picked-up" || request.status === "estimate-ready" || request.status === "estimate-sent" || request.status === "parts-confirmed" || request.status === "in-service") ?
           "<div class=\"center-estimate-summary\"><span>Estimate total</span><strong>$" + total.toFixed(2) + "</strong></div>" : "");
       panel.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    function renderCenterNotifications() {
+      const users = new Set(centerUsers().map((user) => user.id));
+      const notifications = getData("notifications")
+        .filter((item) => item.serviceCenterId === centerId &&
+          (item.recipientRole === "center" || item.recipientId === centerId || users.has(item.recipientId)))
+        .sort((left, right) => new Date(right.createdAt) - new Date(left.createdAt));
+      const unread = notifications.filter((item) => !item.read).length;
+      document.getElementById("center-notification-unread").textContent = String(unread);
+      const target = document.getElementById("center-notification-list");
+      target.innerHTML = notifications.length ? notifications.map((item) =>
+        "<article class=\"center-notification " + (item.read ? "" : "unread") + "\"><div><strong>" +
+        escape(({ "maintenance-overdue": "Overdue maintenance", "maintenance-upcoming": "Upcoming maintenance", appointment: "Appointment update", message: "New message", estimate: "Estimate update", "service-completed": "Repair completed" })[item.type] || "Service update") +
+        "</strong><p>" + escape(item.message) + "</p><small>" + escape(new Date(item.createdAt).toLocaleString()) +
+        " · In-app · Email/SMS simulated</small></div>" +
+        (item.read ? "<span class=\"read-label\">Read</span>" : "<button class=\"link-button\" type=\"button\" data-center-notification-read=\"" + escape(item.id) + "\">Mark as read</button>") + "</article>"
+      ).join("") : "<div class=\"center-empty-state\">No notifications yet. Maintenance and request updates will appear here.</div>";
+    }
+
+    function notifyCenterMaintenance() {
+      const notifications = getData("notifications");
+      const existing = new Set(notifications.map((item) => item.notificationKey).filter(Boolean));
+      const updates = [];
+      centerVehicles().forEach((vehicle) => {
+        getData("parts").filter((part) => part.vehicleId === vehicle.id).forEach((part) => {
+          const state = partState(part);
+          if (!state.needsAttention) return;
+          const key = "maintenance-center-" + centerId + "-" + part.id + "-" + part.expiryDate + "-" + part.nextDueAtMileage;
+          if (existing.has(key)) return;
+          existing.add(key);
+          const reasons = [];
+          if (state.daysRemaining !== null && state.daysRemaining <= 30) {
+            reasons.push(state.daysRemaining < 0 ? Math.abs(state.daysRemaining) + " days overdue" : "due in " + state.daysRemaining + " days");
+          }
+          if (state.milesRemaining !== null && state.milesRemaining <= 500) {
+            reasons.push(state.milesRemaining < 0 ? Math.abs(state.milesRemaining) + " miles overdue" : "due in " + state.milesRemaining + " miles");
+          }
+          updates.push({
+            id: "notification-" + key,
+            notificationKey: key,
+            recipientId: centerId,
+            recipientRole: "center",
+            serviceCenterId: centerId,
+            type: state.overdue ? "maintenance-overdue" : "maintenance-upcoming",
+            message: vehicleLabel(vehicle) + " · " + part.partName + " maintenance is " + reasons.join(" or ") + ".",
+            relatedId: vehicle.id,
+            createdAt: new Date().toISOString(),
+            read: false,
+            simulated: true
+          });
+        });
+      });
+      if (updates.length) saveData("notifications", notifications.concat(updates));
+    }
+
+    function renderCenterConversations(activeRequestId) {
+      const list = document.getElementById("center-conversation-list");
+      const panel = document.getElementById("center-conversation-panel");
+      const requests = window.CarCareMessaging.threadsFor(session);
+      if (!requests.length) {
+        list.innerHTML = "<div class=\"center-panel\"><div class=\"center-empty-state\">Customer conversations appear when a service request is created.</div></div>";
+        panel.classList.add("hidden");
+        return;
+      }
+      list.innerHTML = requests.map((request) => {
+        const vehicle = vehicleFor(request.vehicleId);
+        const unread = window.CarCareMessaging.messagesFor(request.id, session).some((message) =>
+          message.recipientRole === "center" && message.serviceCenterId === centerId && !message.readAt
+        );
+        return "<article class=\"center-conversation-card\"><div><strong>" + escape(ownerFor(request.ownerId)?.name || "Vehicle owner") +
+          "</strong><small>" + escape(vehicleLabel(vehicle)) + " · " + escape(request.orderNumber || request.id) + (unread ? " · Unread" : "") +
+          "</small></div><button class=\"button button-outline button-small\" type=\"button\" data-center-open-thread=\"" + escape(request.id) + "\">Open conversation</button></article>";
+      }).join("");
+      if (!activeRequestId || !requests.some((request) => request.id === activeRequestId)) {
+        panel.classList.add("hidden");
+        panel.innerHTML = "";
+        return;
+      }
+      window.CarCareMessaging.markRead(activeRequestId, session);
+      const request = requests.find((item) => item.id === activeRequestId);
+      const owner = ownerFor(request.ownerId);
+      const messages = window.CarCareMessaging.messagesFor(activeRequestId, session);
+      panel.classList.remove("hidden");
+      panel.innerHTML = "<div class=\"center-panel-heading\"><div><p class=\"eyebrow\">CONVERSATION · " + escape(request.orderNumber || request.id) +
+        "</p><h2>" + escape(owner ? owner.name : "Vehicle owner") + "</h2><p>" + escape(vehicleLabel(vehicleFor(request.vehicleId))) +
+        "</p></div><button class=\"button button-quiet button-small\" type=\"button\" data-center-close-thread>Close</button></div>" +
+        "<div class=\"conversation-history\">" + (messages.length ? messages.map((message) =>
+          "<article class=\"conversation-message " + (message.senderRole === "center" ? "sent" : "received") + "\"><strong>" + escape(message.senderName) +
+          "</strong><p>" + escape(message.body) + "</p><small>" + escape(new Date(message.createdAt).toLocaleString()) + "</small></article>"
+        ).join("") : "<div class=\"center-empty-state\">No messages yet. Send a message to start the conversation.</div>") + "</div>" +
+        "<form class=\"conversation-compose\" data-message-form=\"" + escape(activeRequestId) + "\"><label for=\"center-message-input\">Message</label><textarea id=\"center-message-input\" name=\"body\" maxlength=\"2000\" rows=\"3\" required></textarea><p class=\"form-message\" data-message-error role=\"status\" aria-live=\"polite\"></p><button class=\"button button-primary button-small\" type=\"submit\">Send message</button></form>";
+      document.getElementById("center-message-unread").textContent = String(window.CarCareMessaging.unreadCount(session));
     }
 
     function renderDashboard() {
@@ -430,6 +544,9 @@
       renderInventory();
       renderShipmentForm();
       renderShipments();
+      notifyCenterMaintenance();
+      renderCenterNotifications();
+      document.getElementById("center-message-unread").textContent = String(window.CarCareMessaging.unreadCount(session));
     }
 
     window.addEventListener("storage", (event) => {
@@ -437,6 +554,8 @@
       syncConfirmedReservations(false);
       renderDashboard();
       if (activeRequestId) renderRequestDetail(activeRequestId);
+      if (!document.getElementById("center-messages").classList.contains("hidden")) renderCenterConversations(activeConversationId);
+      if (!document.getElementById("center-notifications").classList.contains("hidden")) renderCenterNotifications();
     });
 
     function openTab(tab) {
@@ -445,6 +564,8 @@
         const isActive = section.dataset.centerView === tab;
         section.classList.toggle("hidden", !isActive);
       });
+      if (tab === "messages") renderCenterConversations(activeConversationId);
+      if (tab === "notifications") renderCenterNotifications();
     }
 
     function createCenterRequest(vehicleId) {
@@ -477,8 +598,17 @@
         createdAt: new Date().toISOString()
       };
       try {
-        saveData("serviceRequests", getData("serviceRequests").concat(request));
-        notifyOwner(request.ownerId, request, "service-request", (centerUsers()[0]?.serviceCenterName || "Your service center") + " sent you a service request for " + vehicleLabel(vehicle) + ".");
+        const notifications = withOwnerNotification(
+          getData("notifications"),
+          request.ownerId,
+          request,
+          "service-request",
+          (centerUsers()[0]?.serviceCenterName || "Your service center") + " sent you a service request for " + vehicleLabel(vehicle) + "."
+        );
+        window.CarCareData.saveMany({
+          serviceRequests: getData("serviceRequests").concat(request),
+          notifications
+        });
         renderDashboard();
         window.CarCareUI.toast("Service request " + orderNumber + " sent to " + (ownerFor(request.ownerId)?.name || "the owner") + ".", "success");
       } catch (error) {
@@ -496,8 +626,10 @@
 
     function markPickedUp(requestId) {
       try {
-        const request = writeRequest(requestId, { status: "car-picked-up", pickedUpAt: new Date().toISOString() });
-        notifyOwner(request.ownerId, request, "pickup-update", "Your car has been picked up by the service center.");
+        writeRequest(requestId, { status: "car-picked-up", pickedUpAt: new Date().toISOString() }, {
+          type: "pickup-update",
+          message: "Your car has been picked up by the service center."
+        });
         renderDashboard();
         renderRequestDetail(requestId);
         window.CarCareUI.toast("Vehicle marked as picked up.", "success");
@@ -594,8 +726,16 @@
         }
         const total = items.reduce((sum, item) => sum + item.partCost + item.laborCost, 0);
         try {
-          const updated = writeRequest(requestId, { status: "estimate-ready", estimateItems: items, estimateTotal: Number(total.toFixed(2)), estimateSentAt: new Date().toISOString(), selectedPartsForService: [] });
-          notifyOwner(updated.ownerId, updated, "estimate-ready", (centerUsers()[0]?.serviceCenterName || "Your service center") + " has sent a service estimate for " + (vehicleLabel(vehicleFor(updated.vehicleId)) + ". Review and confirm the parts you want serviced."));
+          writeRequest(requestId, {
+            status: "estimate-ready",
+            estimateItems: items,
+            estimateTotal: Number(total.toFixed(2)),
+            estimateSentAt: new Date().toISOString(),
+            selectedPartsForService: []
+          }, {
+            type: "estimate-ready",
+            message: (centerUsers()[0]?.serviceCenterName || "Your service center") + " has sent a service estimate for " + (vehicleLabel(vehicleFor(request.vehicleId)) + ". Review and confirm the parts you want serviced.")
+          });
           renderRequests();
           renderRequestDetail(requestId);
           window.CarCareUI.toast("Estimate sent to the owner for confirmation.", "success");
@@ -615,9 +755,13 @@
         .sort((left, right) => new Date(right.date) - new Date(left.date));
       return "<section class=\"center-panel center-vehicle-result\"><div class=\"center-panel-heading\"><div><p class=\"eyebrow\">CUSTOMER VEHICLE</p><h2>" + escape(vehicleLabel(vehicle)) + "</h2><p>Registration: " + escape(vehicle.registrationNumber || vehicle.vehicleNumber) + " · VIN: " + escape(vehicle.vin) + "</p></div></div>" +
         "<div class=\"center-customer-detail\"><div><small>CUSTOMER</small>" + customerMarkup(owner) + "</div><div><small>VEHICLE</small><strong>" + escape(vehicleLabel(vehicle)) + "</strong><span>Registration: " + escape(vehicle.registrationNumber || vehicle.vehicleNumber) + "</span><span>VIN: " + escape(vehicle.vin) + "</span></div></div>" +
+        "<div class=\"center-mileage-panel\"><div><strong>Current odometer</strong><span>" + (Number.isSafeInteger(vehicle.currentMileage) ? vehicle.currentMileage.toLocaleString() + " mi" : "Not recorded") +
+        "</span><small>Last updated " + (vehicle.mileageUpdatedAt ? escape(new Date(vehicle.mileageUpdatedAt).toLocaleString()) : "not recorded") + "</small></div><form data-mileage-form=\"" + escape(vehicle.id) +
+        "\" novalidate><label>Update mileage<input name=\"mileage\" type=\"number\" min=\"0\" max=\"9999999\" step=\"1\" value=\"" + (Number.isSafeInteger(vehicle.currentMileage) ? vehicle.currentMileage : "") + "\" required></label>" +
+        "<button class=\"button button-outline button-small\" type=\"submit\">Save mileage</button><p class=\"form-message\" data-mileage-message role=\"status\" aria-live=\"polite\"></p></form></div>" +
         (!vehicle.assignedCenterId ? "<p class=\"center-inline-note\">Saving these initial part records will assign this customer vehicle to your service center.</p>" : "") +
-        "<form class=\"center-parts-form\" data-parts-form=\"" + escape(vehicle.id) + "\"><div class=\"center-subheading\"><div><h3>Parts and expiry dates</h3><p>Update installed and expiry dates, or add a part record.</p></div><button type=\"button\" class=\"button button-outline button-small\" data-add-vehicle-part>Add part</button></div><div class=\"center-part-edit-list\">" +
-        parts.map((part) => partEditRow(part)).join("") +
+        "<form class=\"center-parts-form\" data-parts-form=\"" + escape(vehicle.id) + "\"><div class=\"center-subheading\"><div><h3>Parts and maintenance intervals</h3><p>Sample intervals are editable; confirm intervals with vehicle guidance.</p></div><button type=\"button\" class=\"button button-outline button-small\" data-add-vehicle-part>Add part</button></div><div class=\"center-part-edit-list\">" +
+        parts.map((part) => partEditRow(part, vehicle.id)).join("") +
         "</div><div class=\"form-message\" data-parts-message role=\"status\"></div><button class=\"button button-primary button-small\" type=\"submit\">Save part records</button></form>" +
         "<div class=\"center-history\"><h3>Service History</h3>" + (history.length ? history.map((entry) =>
           "<article class=\"center-history-row\"><div><strong>" + escape(window.CarCareUI.formatDate(entry.date)) + " · " + escape(entry.serviceCenterName || "Service center") + "</strong><small>" + escape((entry.partsChanged || []).join(", ")) + " · Technician: " + escape(entry.technician || "Not recorded") + "</small></div><strong>$" + Number(entry.cost || 0).toFixed(2) + "</strong></article>"
@@ -790,12 +934,22 @@
       window.CarCareUI.toast("Reorder level updated.", "success");
     }
 
-    function partEditRow(part) {
+    function partEditRow(part, vehicleId) {
+      const vehicle = vehicleFor(vehicleId || (part && part.vehicleId));
+      const defaults = window.CarCareData.defaultMaintenanceIntervals(part ? part.partName : "");
+      const intervalMonths = part ? part.maintenanceIntervalMonths : defaults.maintenanceIntervalMonths;
+      const intervalMiles = part ? part.maintenanceIntervalMiles : defaults.maintenanceIntervalMiles;
+      const installedMileage = part && Number.isSafeInteger(part.installedMileage)
+        ? part.installedMileage
+        : vehicle && Number.isSafeInteger(vehicle.currentMileage) ? vehicle.currentMileage : "";
       return "<div class=\"center-part-edit-row\" data-part-row>" +
         "<input type=\"hidden\" name=\"partId\" value=\"" + escape(part ? part.id : "") + "\">" +
         "<label>Part name<input name=\"partName\" value=\"" + escape(part ? part.partName : "") + "\" required></label>" +
         "<label>Install date<input name=\"installDate\" type=\"date\" value=\"" + escape(part ? part.installDate || "" : todayString()) + "\" required></label>" +
-        "<label>Expiry date<input name=\"expiryDate\" type=\"date\" value=\"" + escape(part ? part.expiryDate || "" : "") + "\" required></label>" +
+        "<label>Date due<input name=\"expiryDate\" type=\"date\" value=\"" + escape(part ? part.expiryDate || "" : "") + "\"></label>" +
+        "<label>Interval (months)<input name=\"intervalMonths\" type=\"number\" min=\"0\" max=\"120\" step=\"1\" value=\"" + escape(intervalMonths) + "\" required></label>" +
+        "<label>Interval (miles)<input name=\"intervalMiles\" type=\"number\" min=\"0\" max=\"500000\" step=\"1\" value=\"" + escape(intervalMiles) + "\" required></label>" +
+        "<label>Installed at mileage<input name=\"installedMileage\" type=\"number\" min=\"0\" max=\"9999999\" step=\"1\" value=\"" + escape(installedMileage) + "\"></label>" +
         (part ? "<span class=\"table-status " + partState(part).className + "\">" + escape(partState(part).status) + "</span>" : "<span class=\"center-inline-note\">New record</span>") +
         "</div>";
     }
@@ -829,25 +983,55 @@
         throw new Error("A confirmed part is still out of stock. Receive its shipment before completing service.");
       }
       const partCollection = getData("parts");
+      const vehicle = vehicleFor(request.vehicleId);
+      if (!vehicle) throw new Error("The vehicle record could not be found.");
       const changedNames = [];
       items.forEach((fieldset) => {
         const item = selectedItems.find((entry) => entry.id === fieldset.querySelector("[name=itemId]").value);
         if (!item) throw new Error("An estimate item could not be matched to its completion details.");
         const installDate = fieldset.querySelector("[name=installDate]").value;
-        const expiryDate = fieldset.querySelector("[name=expiryDate]").value;
-        if (!installDate || !expiryDate || expiryDate < installDate) throw new Error("Each expiry date must be on or after its install date.");
+        let expiryDate = fieldset.querySelector("[name=expiryDate]").value;
+        const intervalMonths = Number(fieldset.querySelector("[name=intervalMonths]").value);
+        const intervalMiles = Number(fieldset.querySelector("[name=intervalMiles]").value);
+        if (!installDate || installDate > todayString()) throw new Error("Each install date must be today or earlier.");
+        if (!Number.isInteger(intervalMonths) || intervalMonths < 0 || intervalMonths > 120 ||
+            !Number.isInteger(intervalMiles) || intervalMiles < 0 || intervalMiles > 500000 ||
+            (intervalMonths === 0 && intervalMiles === 0)) {
+          throw new Error("Enter at least one valid maintenance interval: 1–120 months or 1–500,000 miles.");
+        }
+        if (intervalMonths > 0 && !expiryDate) {
+          expiryDate = addMonths(new Date(installDate + "T00:00:00"), intervalMonths);
+        }
+        if (expiryDate && expiryDate < installDate) throw new Error("Each next date due must be on or after its install date.");
+        if (intervalMiles > 0 && (!Number.isSafeInteger(vehicle.currentMileage) ||
+            vehicle.currentMileage + intervalMiles > 9999999)) {
+          throw new Error("Record a valid current odometer reading before applying a mileage-based interval.");
+        }
+        const nextDueAtMileage = intervalMiles > 0 ? vehicle.currentMileage + intervalMiles : null;
         const part = partCollection.find((entry) => entry.id === item.partId && entry.vehicleId === request.vehicleId);
         if (part) {
           part.installDate = installDate;
           part.expiryDate = expiryDate;
+          part.maintenanceIntervalMonths = intervalMonths;
+          part.maintenanceIntervalMiles = intervalMiles;
+          part.installedMileage = intervalMiles > 0 ? vehicle.currentMileage : null;
+          part.nextDueAtMileage = nextDueAtMileage;
         } else {
-          partCollection.push({ id: "part-" + Date.now() + "-" + changedNames.length, vehicleId: request.vehicleId, partName: item.partName, installDate, expiryDate });
+          partCollection.push({
+            id: "part-" + Date.now() + "-" + changedNames.length,
+            vehicleId: request.vehicleId,
+            partName: item.partName,
+            installDate,
+            expiryDate,
+            maintenanceIntervalMonths: intervalMonths,
+            maintenanceIntervalMiles: intervalMiles,
+            installedMileage: intervalMiles > 0 ? vehicle.currentMileage : null,
+            nextDueAtMileage
+          });
         }
         changedNames.push(item.partName);
       });
       const total = selectedItems.reduce((sum, item) => sum + Number(item.partCost || 0) + Number(item.laborCost || 0), 0);
-      const vehicle = vehicleFor(request.vehicleId);
-      if (!vehicle) throw new Error("The vehicle record could not be found.");
       const historyId = "service-" + Date.now();
       const centerUser = centerUsers().find((user) => user.id === session.id);
       const serviceHistory = getData("serviceHistory");
@@ -859,6 +1043,7 @@
         serviceCenterName: centerUser?.serviceCenterName || window.CarCareData.getServiceCenterName(centerId) || "Service center",
         technician: session.name,
         date: todayString(),
+        mileageAtService: Number.isSafeInteger(vehicle.currentMileage) ? vehicle.currentMileage : null,
         partsChanged: changedNames,
         cost: Number(total.toFixed(2)),
         serviceCompleted: true,
@@ -878,11 +1063,33 @@
         item.quantityReserved -= quantity;
         activities.push(inventoryActivityEntry(item, -quantity, -quantity, "Used for completed service", request.orderNumber));
       });
-      if (activities.length) saveInventoryChanges(inventory, activities);
-      saveData("parts", partCollection);
-      saveData("serviceHistory", serviceHistory.concat(historyRecord));
-      const updated = writeRequest(requestId, { status: "completed", inventoryConsumedAt: new Date().toISOString(), serviceHistoryId: historyId, serviceCompletedAt: new Date().toISOString(), serviceCost: historyRecord.cost, paymentStatus: "due" });
-      notifyOwner(updated.ownerId, updated, "service-completed", "Your service is complete. Payment of $" + historyRecord.cost.toFixed(2) + " is due.");
+      const completedAt = new Date().toISOString();
+      const updated = Object.assign({}, request, {
+        status: "completed",
+        inventoryConsumedAt: completedAt,
+        serviceHistoryId: historyId,
+        serviceCompletedAt: completedAt,
+        serviceCost: historyRecord.cost,
+        paymentStatus: "due",
+        updatedAt: completedAt
+      });
+      const updates = {
+        parts: partCollection,
+        serviceHistory: serviceHistory.concat(historyRecord),
+        serviceRequests: getData("serviceRequests").map((item) => item.id === request.id ? updated : item)
+      };
+      if (activities.length) {
+        updates.inventory = inventory;
+        updates.inventoryActivity = getData("inventoryActivity").concat(activities);
+      }
+      updates.notifications = withOwnerNotification(
+        getData("notifications"),
+        updated.ownerId,
+        updated,
+        "service-completed",
+        "Your service is complete. Payment of $" + historyRecord.cost.toFixed(2) + " is due."
+      );
+      window.CarCareData.saveMany(updates);
       renderDashboard();
       renderRequestDetail(requestId);
       window.CarCareUI.toast("Service completed, part records updated, and service history saved.", "success");
@@ -894,6 +1101,28 @@
       if (button) createCenterRequest(button.dataset.sendRequest);
     });
     document.addEventListener("click", (event) => {
+      const openConversation = event.target.closest("[data-center-open-thread]");
+      if (openConversation) {
+        activeConversationId = openConversation.dataset.centerOpenThread;
+        openTab("messages");
+        return;
+      }
+      if (event.target.closest("[data-center-close-thread]")) {
+        activeConversationId = null;
+        renderCenterConversations(null);
+        return;
+      }
+      const readNotification = event.target.closest("[data-center-notification-read]");
+      if (readNotification) {
+        const notifications = getData("notifications").map((item) =>
+          item.id === readNotification.dataset.centerNotificationRead && item.serviceCenterId === centerId
+            ? Object.assign({}, item, { read: true })
+            : item
+        );
+        saveData("notifications", notifications);
+        renderCenterNotifications();
+        return;
+      }
       const tabButton = event.target.closest("[data-open-tab]");
       if (tabButton) {
         openTab(tabButton.dataset.openTab);
@@ -932,8 +1161,13 @@
             window.CarCareUI.toast("Parts are not available yet. Schedule and receive a shipment before starting service.", "error");
             return;
           }
-          const updated = writeRequest(startService.dataset.startService, { status: "in-service", serviceStartedAt: new Date().toISOString() });
-          notifyOwner(updated.ownerId, updated, "service-started", "The service center has started work on the parts you confirmed.");
+          const updated = writeRequest(startService.dataset.startService, {
+            status: "in-service",
+            serviceStartedAt: new Date().toISOString()
+          }, {
+            type: "service-started",
+            message: "The service center has started work on the parts you confirmed."
+          });
           renderRequests();
           renderRequestDetail(updated.id);
           window.CarCareUI.toast("Service started.", "success");
@@ -951,6 +1185,40 @@
       if (reorder) updateReorderLevel(reorder.dataset.saveReorder);
     });
     document.addEventListener("submit", (event) => {
+      const messageForm = event.target.closest("[data-message-form]");
+      if (messageForm) {
+        event.preventDefault();
+        const message = messageForm.querySelector("[data-message-error]");
+        try {
+          window.CarCareMessaging.send(messageForm.dataset.messageForm, session, messageForm.elements.body.value);
+          activeConversationId = messageForm.dataset.messageForm;
+          renderCenterConversations(activeConversationId);
+          renderCenterNotifications();
+        } catch (error) {
+          message.textContent = error.message;
+        }
+        return;
+      }
+      const mileageForm = event.target.closest("[data-mileage-form]");
+      if (mileageForm) {
+        event.preventDefault();
+        const message = mileageForm.querySelector("[data-mileage-message]");
+        const mileageValue = mileageForm.elements.mileage.value.trim();
+        const mileage = Number(mileageValue);
+        if (!mileageValue || !Number.isSafeInteger(mileage) || mileage < 0 || mileage > 9999999) {
+          message.textContent = "Enter a whole odometer reading from 0 to 9,999,999.";
+          return;
+        }
+        try {
+          window.CarCareData.updateVehicleMileage(mileageForm.dataset.mileageForm, mileage, session.id);
+          searchVehicles(document.getElementById("vehicle-search-input").value);
+          renderDashboard();
+          window.CarCareUI.toast("Odometer reading updated.", "success");
+        } catch (error) {
+          message.textContent = error.message;
+        }
+        return;
+      }
       const completionFormElement = event.target.closest("[data-complete-form]");
       if (completionFormElement) {
         event.preventDefault();
@@ -975,16 +1243,45 @@
           for (const row of rows) {
             const partName = row.querySelector("[name=partName]").value.trim();
             const installDate = row.querySelector("[name=installDate]").value;
-            const expiryDate = row.querySelector("[name=expiryDate]").value;
-            if (!partName || !installDate || !expiryDate || expiryDate < installDate) throw new Error("Enter a part name and valid dates; expiry must be on or after install date.");
-            updatedParts.push({ id: row.querySelector("[name=partId]").value || "part-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6), vehicleId, partName, installDate, expiryDate });
+            let expiryDate = row.querySelector("[name=expiryDate]").value;
+            const intervalMonths = Number(row.querySelector("[name=intervalMonths]").value);
+            const intervalMiles = Number(row.querySelector("[name=intervalMiles]").value);
+            const installedMileageValue = row.querySelector("[name=installedMileage]").value;
+            const installedMileage = installedMileageValue === "" ? null : Number(installedMileageValue);
+            if (!partName || !installDate || installDate > todayString()) {
+              throw new Error("Enter a part name and an install date that is today or earlier.");
+            }
+            if (!Number.isInteger(intervalMonths) || intervalMonths < 0 || intervalMonths > 120 ||
+                !Number.isInteger(intervalMiles) || intervalMiles < 0 || intervalMiles > 500000 ||
+                (intervalMonths === 0 && intervalMiles === 0)) {
+              throw new Error("Enter at least one valid maintenance interval: 1–120 months or 1–500,000 miles.");
+            }
+            if (intervalMonths > 0 && !expiryDate) {
+              expiryDate = addMonths(new Date(installDate + "T00:00:00"), intervalMonths);
+            }
+            if (expiryDate && expiryDate < installDate) {
+              throw new Error("The date due must be on or after the install date.");
+            }
+            if (intervalMiles > 0 && (!Number.isSafeInteger(installedMileage) || installedMileage < 0 ||
+                installedMileage > 9999999 || installedMileage + intervalMiles > 9999999)) {
+              throw new Error("Enter a valid installed mileage before setting a mileage-based interval.");
+            }
+            updatedParts.push({
+              id: row.querySelector("[name=partId]").value || "part-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+              vehicleId,
+              partName,
+              installDate,
+              expiryDate,
+              maintenanceIntervalMonths: intervalMonths,
+              maintenanceIntervalMiles: intervalMiles,
+              installedMileage: intervalMiles > 0 ? installedMileage : null,
+              nextDueAtMileage: intervalMiles > 0 ? installedMileage + intervalMiles : null
+            });
           }
-          saveData("parts", updatedParts);
-          if (!vehicle.assignedCenterId) {
-            saveData("vehicles", getData("vehicles").map((item) =>
-              item.id === vehicleId ? Object.assign({}, item, { assignedCenterId: centerId }) : item
-            ));
-          }
+          const vehicles = getData("vehicles").map((item) =>
+            item.id === vehicleId && !item.assignedCenterId ? Object.assign({}, item, { assignedCenterId: centerId }) : item
+          );
+          window.CarCareData.saveMany({ parts: updatedParts, vehicles });
           window.CarCareUI.toast("Vehicle part records updated.", "success");
           searchVehicles(document.getElementById("vehicle-search-input").value);
           renderDashboard();
@@ -1015,7 +1312,7 @@
       const addPart = event.target.closest("[data-add-vehicle-part]");
       if (addPart) {
         const rows = addPart.closest("[data-parts-form]").querySelector(".center-part-edit-list");
-        rows.insertAdjacentHTML("beforeend", partEditRow(null));
+        rows.insertAdjacentHTML("beforeend", partEditRow(null, addPart.closest("[data-parts-form]").dataset.partsForm));
       }
       const removeEstimate = event.target.closest("[data-remove-estimate]");
       if (removeEstimate && activeRequestId) {

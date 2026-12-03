@@ -89,6 +89,8 @@
             <input id="vehicle-model" name="carModel" type="text" placeholder="e.g. Civic" required>
             <label for="vehicle-year">Year</label>
             <input id="vehicle-year" name="year" type="number" min="1900" max="2100" placeholder="e.g. 2022" required>
+            <label for="vehicle-mileage">Current odometer mileage</label>
+            <input id="vehicle-mileage" name="currentMileage" type="number" min="0" max="9999999" step="1" placeholder="e.g. 68420" required>
             <div class="form-message" id="vehicle-message" role="status"></div>
             <button class="button button-primary button-full" type="submit">Save vehicle and continue</button>
           </form>

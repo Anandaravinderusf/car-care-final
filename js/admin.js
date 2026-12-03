@@ -337,20 +337,51 @@
         const models = current("vehicleModels");
         if (!modelExists(models, vehicle.vehicleMake, vehicle.carModel, vehicle.year)) {
           models.push({ id: id("model"), make: vehicle.vehicleMake, model: vehicle.carModel, year: Number(vehicle.year), updatedAt: dateOnly() });
-          data.save("vehicleModels", models);
         }
         vehicle.approvalStatus = "approved";
         vehicle.verificationStatus = "verified";
         vehicle.reviewedAt = new Date().toISOString();
         vehicle.verifiedAt = new Date().toISOString();
-        data.save("vehicles", vehicles);
+        const notifications = current("notifications");
+        const notificationKey = "vehicle-review-" + vehicle.id + "-approved";
+        const updatedNotifications = notifications.some((item) => item.notificationKey === notificationKey)
+          ? notifications
+          : notifications.concat({
+            id: id("notification"),
+            notificationKey,
+            recipientId: vehicle.ownerId,
+            recipientRole: "owner",
+            type: "vehicle-approved",
+            message: "Your " + vehicle.year + " " + vehicle.vehicleMake + " " + vehicle.carModel + " was approved and can now be scheduled.",
+            relatedId: vehicle.id,
+            createdAt: new Date().toISOString(),
+            read: false,
+            simulated: true
+          });
+        data.saveMany({ vehicleModels: models, vehicles, notifications: updatedNotifications });
         render();
         ui.toast("Vehicle approved and its model is available for scheduling.", "success");
       } else if (action === "reject-vehicle") {
         vehicle.approvalStatus = "rejected";
         vehicle.verificationStatus = "rejected";
         vehicle.reviewedAt = new Date().toISOString();
-        data.save("vehicles", vehicles);
+        const notifications = current("notifications");
+        const notificationKey = "vehicle-review-" + vehicle.id + "-rejected";
+        const updatedNotifications = notifications.some((item) => item.notificationKey === notificationKey)
+          ? notifications
+          : notifications.concat({
+            id: id("notification"),
+            notificationKey,
+            recipientId: vehicle.ownerId,
+            recipientRole: "owner",
+            type: "vehicle-rejected",
+            message: "Your " + vehicle.year + " " + vehicle.vehicleMake + " " + vehicle.carModel + " was not approved. Review the vehicle details before submitting another request.",
+            relatedId: vehicle.id,
+            createdAt: new Date().toISOString(),
+            read: false,
+            simulated: true
+          });
+        data.saveMany({ vehicles, notifications: updatedNotifications });
         render();
         ui.toast("Vehicle submission rejected.", "success");
       }

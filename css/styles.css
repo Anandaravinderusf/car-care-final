@@ -293,6 +293,54 @@ form label{display:block;font-size:11px;font-weight:700;margin:15px 0 7px}input,
 .admin-report-action .admin-form-message{margin-bottom:0}
 @media(max-width:850px){.admin-dashboard-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.admin-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.admin-dashboard-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-form-grid{grid-template-columns:1fr}.admin-center-field{grid-column:auto}.admin-form-actions{align-items:stretch;flex-direction:column}.admin-catalog-forms{grid-template-columns:1fr;padding:12px}.admin-catalog-caption{align-items:flex-start;flex-wrap:wrap}.admin-catalog-caption span{width:100%;margin-left:0}.admin-report-action>div{flex-direction:column;align-items:stretch}.admin-main{padding:28px 14px 42px}.admin-panel-heading{padding:15px}.admin-report-list{padding:0 14px}}
+.owner-mileage-panel{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:14px 18px;border-bottom:1px solid #edf0ee;background:#fafcfa}
+.owner-mileage-panel>div .eyebrow{margin:0 0 5px}
+.owner-mileage-panel>div>p:last-child{margin:0;color:#6d7a72;font-size:10px}
+.owner-mileage-form{display:grid;grid-template-columns:minmax(130px,1fr) auto;align-items:end;gap:7px;min-width:min(100%,360px)}
+.owner-mileage-form label,.conversation-compose label{grid-column:1/-1;color:#34443b;font-size:9px;font-weight:700}
+.owner-mileage-form input,.conversation-compose textarea{width:100%;min-width:0;padding:9px 10px;border:1px solid #dfe6e1;border-radius:6px;color:var(--ink);font:11px Arial,sans-serif}
+.owner-mileage-form .form-message{grid-column:1/-1;margin:0}
+.maintenance-interval-note{display:block;margin-top:4px;color:#859089;font-size:8px;line-height:1.45}
+.owner-reminder-preference{display:flex;align-items:center;gap:9px;margin:0 0 12px;padding:12px 14px;border:1px solid #e7ece8;border-radius:8px;background:#fff;color:#536158;font-size:10px}
+.owner-reminder-preference input{accent-color:var(--green)}
+.owner-conversation-list,.center-conversation-list{display:grid;gap:9px;margin:0 0 13px}
+.owner-conversation-card,.center-conversation-card{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 15px;border:1px solid #e7ece8;border-radius:8px;background:#fff}
+.owner-conversation-card>div,.center-conversation-card>div{display:grid;gap:5px;min-width:0}
+.owner-conversation-card strong,.center-conversation-card strong{font-size:11px}
+.owner-conversation-card small,.center-conversation-card small{color:#7b8780;font-size:9px;line-height:1.5}
+.conversation-history{display:grid;gap:9px;max-height:430px;overflow:auto;padding:14px}
+.conversation-message{width:min(78%,620px);padding:10px 12px;border:1px solid #e6ece7;border-radius:9px;background:#fafcfa;overflow-wrap:anywhere}
+.conversation-message.sent{justify-self:end;border-color:#cfe4d5;background:#f0f8f2}
+.conversation-message strong{font-size:9px}
+.conversation-message p{margin:6px 0;color:#405048;font-size:10px;line-height:1.55;white-space:pre-wrap}
+.conversation-message small{color:#8a958e;font-size:8px}
+.conversation-compose{display:grid;gap:8px;padding:13px 15px;border-top:1px solid #edf0ee}
+.conversation-compose textarea{resize:vertical;min-height:68px}
+.conversation-compose .form-message{margin:0}
+.center-mileage-panel{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:14px 19px;border-bottom:1px solid #edf0ee;background:#fafcfa}
+.center-mileage-panel>div{display:grid;gap:5px;color:#526158;font-size:10px}
+.center-mileage-panel>div>strong{font-size:11px;color:#2d4135}
+.center-mileage-panel small{color:#89938d;font-size:8px}
+.center-mileage-panel form{display:grid;grid-template-columns:minmax(130px,1fr) auto;align-items:end;gap:7px;min-width:min(100%,360px)}
+.center-mileage-panel label{grid-column:1/-1;color:#34443b;font-size:9px;font-weight:700}
+.center-mileage-panel input{width:100%;margin-top:5px;padding:8px 10px;border:1px solid #dfe6e1;border-radius:6px;font:11px Arial,sans-serif}
+.center-mileage-panel .form-message{grid-column:1/-1;margin:0}
+.center-part-edit-row{grid-template-columns:repeat(3,minmax(130px,1fr))}
+.center-part-edit-row>.table-status,.center-part-edit-row>.center-inline-note{align-self:center}
+.center-completion-part{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0;padding:11px;border:1px solid #e8ede9;border-radius:7px}
+.center-completion-part legend{padding:0 5px;font-size:10px;font-weight:700}
+.center-completion-part>small{grid-column:1/-1}
+.center-notification-list{display:grid}
+.center-notification{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:14px 17px;border-bottom:1px solid #edf0ee}
+.center-notification:last-child{border-bottom:0}
+.center-notification.unread{background:#f4faf5}
+.center-notification>div{min-width:0}
+.center-notification strong{font-size:10px}
+.center-notification p{margin:5px 0;color:#66736b;font-size:10px;line-height:1.5}
+.center-notification small{color:#89938d;font-size:8px}
+.center-notification .link-button{white-space:nowrap}
+@media(max-width:700px){.owner-mileage-panel,.center-mileage-panel{flex-direction:column}.owner-mileage-form,.center-mileage-panel form{width:100%;min-width:0}.center-part-edit-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.owner-mileage-panel{padding:12px}.owner-mileage-form{grid-template-columns:1fr auto}.center-mileage-panel{padding:12px}.center-mileage-panel form{grid-template-columns:1fr auto}.owner-conversation-card,.center-conversation-card{align-items:flex-start;flex-direction:column;padding:11px}.conversation-message{width:94%}.center-part-edit-row,.center-completion-part{grid-template-columns:1fr}.center-completion-part>small{grid-column:1}.center-notification{align-items:flex-start;flex-direction:column}.center-notification .link-button{align-self:flex-start}}
 .site-footer{gap:18px;flex-wrap:wrap}
 .site-footer-links{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 .site-footer-links a{color:#68766e;font-size:10px;font-weight:700}

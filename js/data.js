@@ -4,8 +4,10 @@
   const STORAGE_KEY = "carcare.prototype.data.v2";
   const COLLECTIONS = [
     "users", "vehicles", "parts", "serviceRequests", "serviceHistory",
-    "notifications", "inventory", "inventoryActivity", "shipments", "vehicleModels", "payments", "reports"
+    "notifications", "inventory", "inventoryActivity", "shipments", "vehicleModels", "payments", "reports",
+    "messages", "odometerReadings"
   ];
+  const OPTIONAL_COLLECTIONS = ["inventoryActivity", "messages", "odometerReadings"];
   const VIN_LOOKUP_RECORDS = [
     { vin: "1CCARE00000000001", vehicleMake: "Honda", carModel: "Civic", year: 2022 },
     { vin: "1TCARE00000000002", vehicleMake: "Toyota", carModel: "Corolla", year: 2021 },
@@ -47,6 +49,17 @@
     return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
   }
 
+  function defaultMaintenanceIntervals(partName) {
+    const name = String(partName || "").toLowerCase();
+    if (name.includes("oil")) return { maintenanceIntervalMonths: 6, maintenanceIntervalMiles: 5000 };
+    if (name.includes("brake")) return { maintenanceIntervalMonths: 24, maintenanceIntervalMiles: 25000 };
+    if (name.includes("battery")) return { maintenanceIntervalMonths: 36, maintenanceIntervalMiles: 40000 };
+    if (name.includes("tire")) return { maintenanceIntervalMonths: 48, maintenanceIntervalMiles: 40000 };
+    if (name.includes("filter")) return { maintenanceIntervalMonths: 12, maintenanceIntervalMiles: 15000 };
+    if (name.includes("belt")) return { maintenanceIntervalMonths: 60, maintenanceIntervalMiles: 60000 };
+    return { maintenanceIntervalMonths: 12, maintenanceIntervalMiles: 10000 };
+  }
+
   function createSeed() {
     const users = [
       { id: "owner-1", name: "Alex Morgan", ownerName: "Alex Morgan", email: "owner@carcare.demo", password: "demo123", phone: "555-0142", address: "18 Maple Street", role: "owner", ssn: "123-45-6789" },
@@ -58,8 +71,8 @@
     ];
 
     const vehicles = [
-      { id: "vehicle-1", ownerId: "owner-1", vin: VIN_LOOKUP_RECORDS[0].vin, vehicleNumber: "CC-4821", registrationNumber: "CC-4821", vehicleMake: "Honda", carModel: "Civic", year: 2022, approvalStatus: "approved", verificationStatus: "verified", verifiedAt: dateOffset(-68), assignedCenterId: "center-1" },
-      { id: "vehicle-2", ownerId: "owner-2", vin: VIN_LOOKUP_RECORDS[1].vin, vehicleNumber: "CC-7316", registrationNumber: "CC-7316", vehicleMake: "Toyota", carModel: "Corolla", year: 2021, approvalStatus: "approved", verificationStatus: "verified", verifiedAt: dateOffset(-32), assignedCenterId: "center-2" },
+      { id: "vehicle-1", ownerId: "owner-1", vin: VIN_LOOKUP_RECORDS[0].vin, vehicleNumber: "CC-4821", registrationNumber: "CC-4821", vehicleMake: "Honda", carModel: "Civic", year: 2022, currentMileage: 68420, mileageUpdatedAt: dateOffset(-1), approvalStatus: "approved", verificationStatus: "verified", verifiedAt: dateOffset(-68), assignedCenterId: "center-1" },
+      { id: "vehicle-2", ownerId: "owner-2", vin: VIN_LOOKUP_RECORDS[1].vin, vehicleNumber: "CC-7316", registrationNumber: "CC-7316", vehicleMake: "Toyota", carModel: "Corolla", year: 2021, currentMileage: 41250, mileageUpdatedAt: dateOffset(-1), approvalStatus: "approved", verificationStatus: "verified", verifiedAt: dateOffset(-32), assignedCenterId: "center-2" },
       { id: "vehicle-review-sample", ownerId: "owner-2", vin: "1FCARE00000000003", vehicleNumber: "CC-9003", registrationNumber: "CC-9003", vehicleMake: "Lucid", carModel: "Air", year: 2025, approvalStatus: "pending", verificationStatus: "pending" }
     ];
 
@@ -77,13 +90,22 @@
       ["vehicle-2", "Air filter", -400, -35],
       ["vehicle-2", "Timing belt", -510, 900]
     ];
-    const parts = partData.map((entry, index) => ({
-      id: "part-" + (index + 1),
-      vehicleId: entry[0],
-      partName: entry[1],
-      installDate: dateOffset(entry[2]),
-      expiryDate: dateOffset(entry[3])
-    }));
+    const parts = partData.map((entry, index) => {
+      const vehicle = vehicles.find((item) => item.id === entry[0]);
+      const intervals = defaultMaintenanceIntervals(entry[1]);
+      const dueSoonOffset = entry[1] === "Engine oil" ? 350 : intervals.maintenanceIntervalMiles;
+      const nextDueAtMileage = Number(vehicle.currentMileage) + dueSoonOffset;
+      return {
+        id: "part-" + (index + 1),
+        vehicleId: entry[0],
+        partName: entry[1],
+        installDate: dateOffset(entry[2]),
+        expiryDate: dateOffset(entry[3]),
+        ...intervals,
+        installedMileage: nextDueAtMileage - intervals.maintenanceIntervalMiles,
+        nextDueAtMileage
+      };
+    });
 
     const vehicleModels = [
       ["Honda", "Civic", 2022], ["Honda", "Accord", 2023], ["Honda", "CR-V", 2024],
@@ -138,7 +160,16 @@
         { id: "payment-1", providerId: "demo-psp", transactionId: "TXN-DEMO-1001", serviceHistoryId: "service-1", amount: 89.5, paymentSuccessful: true, method: "UPI", date: dateOffset(-68) },
         { id: "payment-2", providerId: "demo-psp", transactionId: "TXN-DEMO-1002", serviceHistoryId: "service-3", amount: 389.99, paymentSuccessful: true, method: "Card", date: dateOffset(-32) }
       ],
-      reports: []
+      reports: [],
+      messages: [],
+      odometerReadings: vehicles.filter((vehicle) => Number.isSafeInteger(vehicle.currentMileage)).map((vehicle) => ({
+        id: "odometer-seed-" + vehicle.id,
+        vehicleId: vehicle.id,
+        mileage: vehicle.currentMileage,
+        recordedBy: vehicle.ownerId,
+        recordedAt: vehicle.mileageUpdatedAt,
+        source: "seed"
+      }))
     };
   }
 
@@ -148,7 +179,7 @@
 
   function isValidStore(data) {
     return data && COLLECTIONS.every((collection) =>
-      collection === "inventoryActivity" || Array.isArray(data[collection])
+      OPTIONAL_COLLECTIONS.includes(collection) || Array.isArray(data[collection])
     ) && Array.isArray(data.users) && Array.isArray(data.inventory) && Array.isArray(data.shipments);
   }
 
@@ -169,6 +200,12 @@
         migrated.registrationNumber = migrated.vehicleNumber || "LEGACY-" + String(index + 1).padStart(6, "0");
       }
       if (!migrated.vehicleNumber) migrated.vehicleNumber = migrated.registrationNumber;
+      if (!Number.isSafeInteger(migrated.currentMileage) || migrated.currentMileage < 0) {
+        migrated.currentMileage = seededVehicle ? (migrated.id === "vehicle-1" ? 68420 : 41250) : null;
+      }
+      if (!migrated.mileageUpdatedAt && Number.isSafeInteger(migrated.currentMileage)) {
+        migrated.mileageUpdatedAt = dateOffset(-1);
+      }
       if (seededVehicle && sample) {
         migrated.approvalStatus = "approved";
         migrated.verificationStatus = "verified";
@@ -225,10 +262,35 @@
         if (isValidStore(data)) {
           let changed = false;
           if (migrateVehicles(data)) changed = true;
-          if (!Array.isArray(data.inventoryActivity)) {
-            data.inventoryActivity = [];
-            changed = true;
-          }
+          OPTIONAL_COLLECTIONS.forEach((collection) => {
+            if (!Array.isArray(data[collection])) {
+              data[collection] = [];
+              changed = true;
+            }
+          });
+          data.parts = data.parts.map((part) => {
+            const migratedPart = Object.assign({}, part);
+            const defaults = defaultMaintenanceIntervals(part.partName);
+            if (!Number.isSafeInteger(migratedPart.maintenanceIntervalMonths) || migratedPart.maintenanceIntervalMonths < 0) {
+              migratedPart.maintenanceIntervalMonths = defaults.maintenanceIntervalMonths;
+              changed = true;
+            }
+            if (!Number.isSafeInteger(migratedPart.maintenanceIntervalMiles) || migratedPart.maintenanceIntervalMiles < 0) {
+              migratedPart.maintenanceIntervalMiles = defaults.maintenanceIntervalMiles;
+              changed = true;
+            }
+            if (migratedPart.installedMileage === undefined ||
+                (migratedPart.installedMileage !== null && !Number.isSafeInteger(migratedPart.installedMileage))) {
+              migratedPart.installedMileage = null;
+              changed = true;
+            }
+            if (migratedPart.nextDueAtMileage === undefined ||
+                (migratedPart.nextDueAtMileage !== null && !Number.isSafeInteger(migratedPart.nextDueAtMileage))) {
+              migratedPart.nextDueAtMileage = null;
+              changed = true;
+            }
+            return migratedPart;
+          });
           data.inventory = data.inventory.map((item) => {
             let migratedItem = item;
             if (!Array.isArray(migratedItem.compatibleMakes) || !migratedItem.compatibleMakes.length || !Number.isFinite(Number(migratedItem.quantityReserved))) {
@@ -313,6 +375,35 @@
 
   let state = loadStore();
 
+  function refreshStateFromStorage() {
+    let stored;
+    try {
+      stored = window.localStorage.getItem(STORAGE_KEY);
+    } catch (error) {
+      console.error("Unable to refresh Car Care demo data.", error);
+      throw new Error("Car Care needs browser local storage enabled to refresh this page.");
+    }
+    if (!stored) return;
+    let latest;
+    try {
+      latest = JSON.parse(stored);
+    } catch (error) {
+      console.error("Stored Car Care demo data is invalid.", error);
+      throw new Error("Stored Car Care data could not be refreshed. Reset the demo data and try again.");
+    }
+    if (!isValidStore(latest)) {
+      throw new Error("Stored Car Care data is incomplete. Reset the demo data and try again.");
+    }
+    OPTIONAL_COLLECTIONS.forEach((collection) => {
+      if (!Array.isArray(latest[collection])) latest[collection] = [];
+    });
+    state = latest;
+  }
+
+  function dispatchDataChange(collections) {
+    window.dispatchEvent(new CustomEvent("carcare:datachange", { detail: { collections } }));
+  }
+
   function save(collection, value) {
     if (!COLLECTIONS.includes(collection)) {
       throw new Error("Unknown Car Care data collection: " + collection);
@@ -320,15 +411,35 @@
     if (!Array.isArray(value)) {
       throw new TypeError("Car Care collection values must be arrays.");
     }
+    refreshStateFromStorage();
     const nextState = Object.assign({}, state, { [collection]: clone(value) });
     writeStore(nextState);
     state = nextState;
+    dispatchDataChange([collection]);
+  }
+
+  function saveMany(collectionValues) {
+    if (!collectionValues || typeof collectionValues !== "object" || Array.isArray(collectionValues)) {
+      throw new TypeError("Car Care multi-collection updates must be an object.");
+    }
+    refreshStateFromStorage();
+    const updates = {};
+    Object.keys(collectionValues).forEach((collection) => {
+      if (!COLLECTIONS.includes(collection)) throw new Error("Unknown Car Care data collection: " + collection);
+      if (!Array.isArray(collectionValues[collection])) throw new TypeError("Car Care collection values must be arrays.");
+      updates[collection] = clone(collectionValues[collection]);
+    });
+    const nextState = Object.assign({}, state, updates);
+    writeStore(nextState);
+    state = nextState;
+    dispatchDataChange(Object.keys(updates));
   }
 
   function resetDemoData() {
     const initialData = createSeed();
     writeStore(initialData);
     state = initialData;
+    dispatchDataChange(COLLECTIONS);
     return getAll();
   }
 
@@ -337,18 +448,93 @@
   }
 
   function addVehicle(vehicle) {
+    refreshStateFromStorage();
     const registrationNumber = normalizeRegistrationNumber(vehicle.registrationNumber || vehicle.vehicleNumber);
     const error = vehicleIdentifierError(vehicle.vin, registrationNumber);
     if (error) throw new Error(error);
+    const mileageValue = String(vehicle.currentMileage == null ? "" : vehicle.currentMileage).trim();
+    const mileage = Number(mileageValue);
+    if (!mileageValue || !Number.isSafeInteger(mileage) || mileage < 0 || mileage > 9999999) {
+      throw new Error("Enter a whole odometer reading from 0 to 9,999,999.");
+    }
     const record = Object.assign({}, vehicle, {
       vin: normalizeVin(vehicle.vin),
       registrationNumber,
       vehicleNumber: registrationNumber,
+      currentMileage: mileage,
+      mileageUpdatedAt: new Date().toISOString(),
       approvalStatus: "pending",
       verificationStatus: "pending"
     });
-    save("vehicles", state.vehicles.concat(record));
+    const reading = {
+      id: "odometer-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
+      vehicleId: record.id,
+      mileage,
+      recordedBy: record.ownerId,
+      recordedAt: record.mileageUpdatedAt,
+      source: "vehicle-registration"
+    };
+    saveMany({ vehicles: state.vehicles.concat(record), odometerReadings: state.odometerReadings.concat(reading) });
     return clone(record);
+  }
+
+  function updateVehicleMileage(vehicleId, mileageValue, actorId) {
+    refreshStateFromStorage();
+    const normalizedMileage = String(mileageValue == null ? "" : mileageValue).trim();
+    const mileage = Number(normalizedMileage);
+    if (!normalizedMileage || !Number.isSafeInteger(mileage) || mileage < 0 || mileage > 9999999) {
+      throw new Error("Enter a whole odometer reading from 0 to 9,999,999.");
+    }
+    const vehicle = state.vehicles.find((item) => item.id === vehicleId);
+    if (!vehicle) throw new Error("The vehicle could not be found.");
+    const actor = state.users.find((item) => item.id === actorId);
+    const ownerAllowed = actor && actor.role === "owner" && actor.id === vehicle.ownerId;
+    const centerAllowed = actor && ["center", "manager", "technician"].includes(actor.role) &&
+      actor.serviceCenterId && (
+        vehicle.assignedCenterId === actor.serviceCenterId ||
+        state.serviceRequests.some((request) => request.vehicleId === vehicle.id && request.serviceCenterId === actor.serviceCenterId)
+      );
+    if (!ownerAllowed && !centerAllowed) throw new Error("You are not authorized to update this vehicle’s mileage.");
+    if (Number.isSafeInteger(vehicle.currentMileage) && mileage < vehicle.currentMileage) {
+      throw new Error("Odometer mileage cannot be lower than the current recorded reading.");
+    }
+    const recordedAt = new Date().toISOString();
+    const updatedVehicle = Object.assign({}, vehicle, { currentMileage: mileage, mileageUpdatedAt: recordedAt });
+    const reading = {
+      id: "odometer-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
+      vehicleId,
+      mileage,
+      recordedBy: actorId,
+      recordedAt,
+      source: centerAllowed ? "service-center" : "owner"
+    };
+    saveMany({
+      vehicles: state.vehicles.map((item) => item.id === vehicleId ? updatedVehicle : item),
+      odometerReadings: state.odometerReadings.concat(reading)
+    });
+    return clone(updatedVehicle);
+  }
+
+  function maintenanceStatus(part, vehicle, nowValue) {
+    const now = nowValue instanceof Date ? new Date(nowValue.getTime()) : new Date();
+    now.setHours(0, 0, 0, 0);
+    const date = part.expiryDate ? new Date(part.expiryDate + "T00:00:00") : null;
+    const daysRemaining = date && !Number.isNaN(date.getTime()) ? Math.ceil((date.getTime() - now.getTime()) / 86400000) : null;
+    const nextDueAtMileage = Number.isSafeInteger(part.nextDueAtMileage) ? part.nextDueAtMileage : null;
+    const milesRemaining = nextDueAtMileage !== null && vehicle && Number.isSafeInteger(vehicle.currentMileage)
+      ? nextDueAtMileage - vehicle.currentMileage
+      : null;
+    const overdue = (daysRemaining !== null && daysRemaining < 0) || (milesRemaining !== null && milesRemaining <= 0);
+    const upcoming = !overdue && ((daysRemaining !== null && daysRemaining <= 30) || (milesRemaining !== null && milesRemaining <= 500));
+    return {
+      status: overdue ? "Overdue" : upcoming ? "Due soon" : "OK",
+      className: overdue ? "expired" : upcoming ? "due" : "ok",
+      overdue,
+      daysRemaining,
+      milesRemaining,
+      nextDueAtMileage,
+      needsAttention: overdue || upcoming
+    };
   }
 
   window.CarCareData = {
@@ -357,11 +543,16 @@
       if (!COLLECTIONS.includes(collection)) {
         throw new Error("Unknown Car Care data collection: " + collection);
       }
+      refreshStateFromStorage();
       return clone(state[collection]);
     },
     save,
+    saveMany,
     getAll,
     resetDemoData,
+    updateVehicleMileage,
+    maintenanceStatus,
+    defaultMaintenanceIntervals,
     isValidVin(value) {
       return VIN_PATTERN.test(normalizeVin(value));
     },
