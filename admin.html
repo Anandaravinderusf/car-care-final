@@ -19,6 +19,7 @@
     <div class="admin-page-heading">
       <div><p class="eyebrow">ADMIN PORTAL</p><h1>Platform overview<span class="heading-period">.</span></h1><p>Manage accounts, vehicle models, security, reports, and service-center performance.</p></div>
     </div>
+    <aside class="demo-notice" role="note">Educational prototype: administrator access, account controls, MFA, and reports are client-side simulations. Records live in editable localStorage and are not production-secure. Use fictional information only.</aside>
 
     <section aria-labelledby="admin-dashboard-title">
       <h2 class="admin-visually-hidden" id="admin-dashboard-title">Platform totals</h2>
@@ -38,17 +39,18 @@
       <form id="admin-create-user" class="admin-form-grid">
         <label>Full name<input name="name" autocomplete="name" required></label>
         <label>Email<input name="email" type="email" autocomplete="email" required></label>
-        <label>Temporary password<input name="password" type="password" minlength="6" autocomplete="new-password" required></label>
+        <label>Temporary demo password<input name="password" type="password" minlength="8" autocomplete="new-password" required></label>
         <label>Role<select name="role" required><option value="manager">Manager</option><option value="technician">Technician</option><option value="admin">Admin</option></select></label>
         <label class="admin-center-field">Service center<select name="serviceCenterId" id="admin-user-center"></select></label>
+        <p class="prototype-note admin-form-note">Use fictional names, emails, and demo-only passwords. Account data is stored in this browser; never enter or reuse real credentials.</p>
         <div class="admin-form-actions"><p class="admin-form-message" id="admin-user-message" role="status"></p><button class="button button-primary" type="submit">Create individual account</button></div>
       </form>
-      <div class="center-table-wrap"><table class="center-table"><thead><tr><th>Name</th><th>Role</th><th>Email</th><th>SSN (masked)</th><th>Status</th><th>Actions</th></tr></thead><tbody id="admin-accounts"></tbody></table></div>
+      <div class="center-table-wrap"><table class="center-table"><thead><tr><th>Name</th><th>Role</th><th>Demo email</th><th>MFA</th><th>Status</th><th>Actions</th></tr></thead><tbody id="admin-accounts"></tbody></table></div>
     </section>
 
     <section class="admin-panel" aria-labelledby="admin-security-title">
-      <div class="admin-panel-heading"><div><p class="eyebrow">BR-02 · BR-03 · C-02</p><h2 id="admin-security-title">Admin Security</h2><p>Lost-device recovery requires another admin to reset the account’s 2-step device.</p></div></div>
-      <div class="center-table-wrap"><table class="center-table"><thead><tr><th>Admin</th><th>Email</th><th>2-step verification</th><th>Last device reset</th><th>Recovery</th></tr></thead><tbody id="admin-security"></tbody></table></div>
+      <div class="admin-panel-heading"><div><p class="eyebrow">SR-02 · SR-04</p><h2 id="admin-security-title">Simulated MFA &amp; recovery</h2><p>All demo roles use MFA at login. An administrator can reset another account’s simulated device; no real authentication service is contacted.</p></div></div>
+      <div class="center-table-wrap"><table class="center-table"><thead><tr><th>Account</th><th>Role</th><th>Demo email</th><th>Simulated MFA</th><th>Last device reset</th><th>Recovery</th></tr></thead><tbody id="admin-security"></tbody></table></div>
     </section>
 
     <section class="admin-panel" aria-labelledby="admin-catalog-title">

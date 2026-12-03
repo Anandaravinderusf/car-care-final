@@ -20,6 +20,7 @@
       <div><p class="eyebrow">SERVICE CENTER PORTAL</p><h1 id="center-title">Welcome back.</h1><p>Customer follow-up, service requests, and vehicle records.</p></div>
       <span class="center-role-tag" id="center-role"></span>
     </div>
+    <aside class="demo-notice" role="note">Educational prototype: employee MFA and role permissions are browser-based simulations. This browser profile shares editable localStorage data. Use fictional contact details; supplier communication is not connected to a real vendor.</aside>
     <nav class="center-tabs" aria-label="Service center sections">
       <button type="button" class="active" data-center-tab="dashboard">Dashboard</button>
       <button type="button" data-center-tab="requests">Service Requests <span id="request-nav-count">0</span></button>
@@ -28,6 +29,7 @@
       <button type="button" data-center-tab="vehicles">Vehicle Information</button>
       <button type="button" data-center-tab="inventory">Inventory</button>
       <button type="button" data-center-tab="shipments">Part Shipments</button>
+      <button type="button" data-center-tab="reports" data-role-only="manager" hidden>Management Reports</button>
     </nav>
     <section class="center-view" id="center-dashboard" data-center-view="dashboard">
       <div class="center-summary-grid" id="request-status-counts"></div>
@@ -83,7 +85,14 @@
         <div class="center-table-wrap"><table class="center-table"><thead><tr><th>Part</th><th>Quantity</th><th>Supplier</th><th>Expected delivery</th><th>Status</th><th>Action</th></tr></thead><tbody id="center-shipments-table"></tbody></table></div>
       </section>
     </section>
-    <p class="prototype-note">This prototype stores demo data in this browser. Customer contact and service notifications are simulated.</p>
+    <section class="center-view hidden" id="center-reports" data-center-view="reports" data-role-only="manager" hidden>
+      <div class="center-section-heading"><div><p class="eyebrow">SR-01 · MANAGER ONLY</p><h2>Management Reports</h2><p>Live summaries from this center’s appointments, work orders, completed services, inventory, and successful simulated payments.</p></div></div>
+      <div class="center-summary-grid" id="manager-report-summary"></div>
+      <section class="center-panel"><div class="center-panel-heading"><div><h3>Appointments and service orders</h3><p>Records for this center only.</p></div></div><div class="center-table-wrap"><table class="center-table"><thead><tr><th>Order</th><th>Vehicle</th><th>Pickup</th><th>Status</th><th>Invoice</th></tr></thead><tbody id="manager-report-orders"></tbody></table></div></section>
+      <section class="center-panel"><div class="center-panel-heading"><div><h3>Successful payments</h3><p>Demo transaction history; no money was charged.</p></div></div><div class="center-table-wrap"><table class="center-table"><thead><tr><th>Date</th><th>Order</th><th>Method</th><th>Amount</th></tr></thead><tbody id="manager-report-payments"></tbody></table></div></section>
+      <section class="center-panel"><div class="center-panel-heading"><div><h3>Inventory needing reorder review</h3><p>Items at or below their stored reorder threshold.</p></div></div><div class="center-table-wrap"><table class="center-table"><thead><tr><th>Part</th><th>SKU</th><th>On hand</th><th>Reserved</th><th>Reorder level</th></tr></thead><tbody id="manager-report-inventory"></tbody></table></div></section>
+    </section>
+    <p class="prototype-note">Educational prototype: data is shared in this browser profile through localStorage. Authentication and role controls are simulations, not production security. Email/SMS, payments, vendor communication, and location estimates are simulated.</p>
   </main>
   <footer class="site-footer"><a class="brand" href="index.html"><span class="brand-mark">C</span> Car Care</a><nav class="site-footer-links" aria-label="Site pages"><a href="index.html">Home</a><a href="requirements.html">Requirements</a></nav><button class="button button-quiet" type="button" data-reset-demo>Reset demo data</button><span class="simulated-note">Prototype · all data is simulated</span></footer>
   <script src="js/data.js"></script>

@@ -23,7 +23,7 @@
         email: user.email,
         role: user.role,
         serviceCenterId: user.serviceCenterId || null,
-        mfaVerified: user.role === "admin" && Boolean(mfaVerified)
+        mfaVerified: Boolean(mfaVerified)
       }));
     } catch (error) {
       console.error("Unable to save the Car Care session.", error);
@@ -64,9 +64,9 @@
       window.location.replace("login.html");
       return null;
     }
-    if (session.role !== user.role || (user.role === "admin" && !session.mfaVerified)) {
+    if (session.role !== user.role || session.mfaVerified !== true) {
       window.localStorage.removeItem(SESSION_KEY);
-      setLoginMessage("Please log in and complete the required verification step.");
+      setLoginMessage("Please log in and complete simulated MFA before accessing this portal.");
       window.location.replace("login.html");
       return null;
     }
@@ -105,7 +105,7 @@
     const mfaScreen = document.getElementById("mfa-screen");
     const mfaField = document.getElementById("mfa-code");
     const credentialsScreen = document.getElementById("credentials-screen");
-    let pendingAdmin = null;
+    let pendingUser = null;
     let authenticatorTimer = null;
 
     try {
@@ -119,10 +119,13 @@
     }
 
     function showAuthenticator(user) {
-      pendingAdmin = user;
+      pendingUser = user;
       credentialsScreen.classList.add("hidden");
       mfaScreen.classList.remove("hidden");
       document.getElementById("authenticator-owner").textContent = user.name;
+      document.getElementById("mfa-title").textContent = user.role === "owner"
+        ? "Customer verification"
+        : user.role === "admin" ? "Administrator verification" : "Employee verification";
       mfaField.focus();
 
       const refreshCode = function () {
@@ -136,7 +139,7 @@
     }
 
     function returnToCredentials() {
-      pendingAdmin = null;
+      pendingUser = null;
       mfaScreen.classList.add("hidden");
       credentialsScreen.classList.remove("hidden");
       mfaField.value = "";
@@ -174,23 +177,19 @@
         document.getElementById("forgot-password-link").classList.remove("hidden");
         return;
       }
-      if (user.role === "admin") {
-        showAuthenticator(user);
-        return;
-      }
-      finishLogin(user);
+      showAuthenticator(user);
     });
 
     document.getElementById("mfa-form").addEventListener("submit", function (event) {
       event.preventDefault();
-      if (!pendingAdmin || !/^\d{6}$/.test(mfaField.value.trim()) ||
-          mfaField.value.trim() !== makeAuthenticatorCode(pendingAdmin.mfaSecret)) {
+      if (!pendingUser || !/^\d{6}$/.test(mfaField.value.trim()) ||
+          mfaField.value.trim() !== makeAuthenticatorCode(pendingUser.mfaSecret)) {
         showMessage("mfa-message", "That code is incorrect or has expired. Enter the current authenticator code.", false);
         mfaField.focus();
         return;
       }
       if (authenticatorTimer) window.clearInterval(authenticatorTimer);
-      finishLogin(pendingAdmin, true);
+      finishLogin(pendingUser, true);
     });
 
     document.getElementById("mfa-back").addEventListener("click", returnToCredentials);
@@ -327,7 +326,7 @@
       const password = String(values.get("password"));
       const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       const requiredValues = role === "owner"
-        ? ["ownerName", "email", "phone", "address", "ssn"]
+        ? ["ownerName", "email", "phone", "address"]
         : ["serviceCenterName", "serviceCenterAddress", "email", "centerPhone"];
       if (requiredValues.some((name) => !String(values.get(name) || "").trim())) {
         showMessage("register-message", "Complete all required fields before creating your account.", false);
@@ -335,10 +334,6 @@
       }
       if (!emailPattern.test(email)) {
         showMessage("register-message", "Enter a valid email address.", false);
-        return;
-      }
-      if (role === "owner" && !/^\d{3}-\d{2}-\d{4}$/.test(String(values.get("ssn")).trim())) {
-        showMessage("register-message", "Enter a fake SSN in the format 123-45-6789.", false);
         return;
       }
       if (password.length < 8) {
@@ -367,27 +362,29 @@
         user.ownerName = user.name;
         user.phone = String(values.get("phone")).trim();
         user.address = String(values.get("address")).trim();
-        user.ssn = String(values.get("ssn")).trim();
       } else {
         user.name = String(values.get("serviceCenterName")).trim();
         user.serviceCenterName = user.name;
         user.serviceCenterAddress = String(values.get("serviceCenterAddress")).trim();
         user.phone = String(values.get("centerPhone")).trim();
         user.serviceCenterId = makeId("center");
+        user.demoLocation = "Cedar Grove sample point";
+        user.demoDistanceMiles = 4.2;
       }
 
       try {
         window.CarCareData.addUser(user);
-        setSession(user);
         newlyRegisteredUser = user;
         form.classList.add("hidden");
         document.getElementById("registration-user-id").textContent = user.id;
         confirmation.classList.remove("hidden");
         if (role === "owner") {
-          document.getElementById("registration-ssn").textContent = window.CarCareUI.maskSsn(user.ssn);
           firstVehiclePanel.classList.remove("hidden");
         } else {
           document.getElementById("center-registration-next").classList.remove("hidden");
+          document.querySelector("#center-registration-next a").addEventListener("click", function () {
+            setLoginMessage("Your account is ready. Log in with your fictional demo credentials and complete simulated MFA.");
+          });
         }
       } catch (error) {
         showMessage("register-message", error.message, false);
@@ -461,14 +458,17 @@
       };
       try {
         window.CarCareData.addVehicle(vehicle);
-        window.location.href = routeFor(newlyRegisteredUser);
+        setLoginMessage("Your vehicle was saved pending administrator verification. Log in and complete simulated MFA to continue.");
+        window.location.href = "login.html";
       } catch (error) {
         showMessage("vehicle-message", error.message, false);
       }
     });
 
     document.getElementById("skip-first-vehicle").addEventListener("click", function () {
-      if (newlyRegisteredUser) window.location.href = routeFor(newlyRegisteredUser);
+      if (!newlyRegisteredUser) return;
+      setLoginMessage("Your account is ready. Log in with your fictional demo credentials and complete simulated MFA.");
+      window.location.href = "login.html";
     });
   }
 

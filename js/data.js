@@ -62,12 +62,12 @@
 
   function createSeed() {
     const users = [
-      { id: "owner-1", name: "Alex Morgan", ownerName: "Alex Morgan", email: "owner@carcare.demo", password: "demo123", phone: "555-0142", address: "18 Maple Street", role: "owner", ssn: "123-45-6789" },
-      { id: "owner-2", name: "Taylor Brooks", ownerName: "Taylor Brooks", email: "owner2@carcare.demo", password: "demo123", phone: "555-0198", address: "420 Lakeview Drive", role: "owner", ssn: "987-65-4321" },
-      { id: "center-manager-1", name: "Sam Rivera", email: "manager@carcare.demo", password: "demo123", role: "manager", serviceCenterId: "center-1", serviceCenterName: "Greenline Auto Care", serviceCenterAddress: "1840 Cedar Avenue" },
-      { id: "center-tech-1", name: "Casey Nguyen", email: "technician@carcare.demo", password: "demo123", role: "technician", serviceCenterId: "center-1", serviceCenterName: "Greenline Auto Care", serviceCenterAddress: "1840 Cedar Avenue" },
-      { id: "center-manager-2", name: "Morgan Patel", email: "center2@carcare.demo", password: "demo123", role: "manager", serviceCenterId: "center-2", serviceCenterName: "Northside Motor Works", serviceCenterAddress: "72 North Market Street" },
-      { id: "admin-1", name: "Jordan Lee", email: "admin@carcare.demo", password: "demo123", role: "admin", mfaSecret: "CARCARE-JORDAN-246810", disabled: false }
+      { id: "owner-1", name: "Alex Morgan", ownerName: "Alex Morgan", email: "owner@carcare.demo", password: "demo123", phone: "555-0142", address: "18 Maple Street", role: "owner", mfaSecret: "CARCARE-owner-1-246810" },
+      { id: "owner-2", name: "Taylor Brooks", ownerName: "Taylor Brooks", email: "owner2@carcare.demo", password: "demo123", phone: "555-0198", address: "420 Lakeview Drive", role: "owner", mfaSecret: "CARCARE-owner-2-246810" },
+      { id: "center-manager-1", name: "Sam Rivera", email: "manager@carcare.demo", password: "demo123", role: "manager", serviceCenterId: "center-1", serviceCenterName: "Greenline Auto Care", serviceCenterAddress: "1840 Cedar Avenue", demoLocation: "Cedar Grove sample point", demoDistanceMiles: 2.4, mfaSecret: "CARCARE-center-manager-1-246810" },
+      { id: "center-tech-1", name: "Casey Nguyen", email: "technician@carcare.demo", password: "demo123", role: "technician", serviceCenterId: "center-1", serviceCenterName: "Greenline Auto Care", serviceCenterAddress: "1840 Cedar Avenue", demoLocation: "Cedar Grove sample point", demoDistanceMiles: 2.4, mfaSecret: "CARCARE-center-tech-1-246810" },
+      { id: "center-manager-2", name: "Morgan Patel", email: "center2@carcare.demo", password: "demo123", role: "manager", serviceCenterId: "center-2", serviceCenterName: "Northside Motor Works", serviceCenterAddress: "72 North Market Street", demoLocation: "Cedar Grove sample point", demoDistanceMiles: 5.8, mfaSecret: "CARCARE-center-manager-2-246810" },
+      { id: "admin-1", name: "Jordan Lee", email: "admin@carcare.demo", password: "demo123", role: "admin", mfaSecret: "CARCARE-admin-1-246810", disabled: false }
     ];
 
     const vehicles = [
@@ -325,6 +325,10 @@
           });
           data.users = data.users.map((user) => {
             const migratedUser = Object.assign({}, user);
+            if (Object.prototype.hasOwnProperty.call(migratedUser, "ssn")) {
+              delete migratedUser.ssn;
+              changed = true;
+            }
             if (migratedUser.id === "owner-1" && (!migratedUser.phone || !migratedUser.address)) {
               migratedUser.phone = migratedUser.phone || "555-0142";
               migratedUser.address = migratedUser.address || "18 Maple Street";
@@ -339,9 +343,21 @@
               migratedUser.disabled = false;
               changed = true;
             }
-            if (migratedUser.role === "admin" && !migratedUser.mfaSecret) {
+            if (["owner", "center", "manager", "technician", "admin"].includes(migratedUser.role) && !migratedUser.mfaSecret) {
               migratedUser.mfaSecret = "CARCARE-" + migratedUser.id + "-246810";
               changed = true;
+            }
+            if (["center", "manager", "technician"].includes(migratedUser.role) && migratedUser.serviceCenterId) {
+              const distance = migratedUser.serviceCenterId === "center-1" ? 2.4 :
+                migratedUser.serviceCenterId === "center-2" ? 5.8 : 4.2;
+              if (!migratedUser.demoLocation) {
+                migratedUser.demoLocation = "Cedar Grove sample point";
+                changed = true;
+              }
+              if (!Number.isFinite(Number(migratedUser.demoDistanceMiles))) {
+                migratedUser.demoDistanceMiles = distance;
+                changed = true;
+              }
             }
             if (Object.prototype.hasOwnProperty.call(migratedUser, "mfaCode")) {
               delete migratedUser.mfaCode;
@@ -578,7 +594,11 @@
       if (state.users.some((existingUser) => existingUser.email.toLowerCase() === user.email.toLowerCase())) {
         throw new Error("An account with this email already exists.");
       }
-      save("users", state.users.concat(clone(user)));
+      const record = clone(user);
+      if (["owner", "center", "manager", "technician", "admin"].includes(record.role) && !record.mfaSecret) {
+        record.mfaSecret = "CARCARE-" + record.id + "-" + Math.random().toString(36).slice(2, 10);
+      }
+      save("users", state.users.concat(record));
     }
   };
 }());

@@ -1,107 +1,73 @@
-# Car Care MS Teams Demo Script
+# Car Care — Group 14 Final Demo
 
-## Presenter assignments
+## Before presenting
 
-- **Presenter 1 — Owner onboarding:** register a new owner, add an approved vehicle and an unlisted vehicle, and explain the review flow.
-- **Presenter 2 — Service center workflow:** add initial part records to the new vehicle, send a service request, prepare the estimate, and complete service.
-- **Presenter 3 — Owner service and payment:** accept the request, confirm parts, review updated records, demonstrate failed and successful payment, and submit feedback.
-- **Presenter 4 — Admin and access control:** complete admin MFA, review the report, approve the pending vehicle, manage an account and model, and demonstrate the owner redirect.
-
-Use four presenters if available. With three, Presenter 1 can also cover the admin flow, or Presenter 2 can cover the redirect at the end.
+1. Open the GitHub Pages site or start a static server from the project folder. Use one browser profile for the walkthrough because demo records are shared through this browser's localStorage.
+2. Select **Reset demo data** and confirm. Explain that this restores fictional local records only.
+3. Keep the landing-page educational notice visible: MFA, access controls, VIN lookup, payments, email/SMS, vendors, and service-center distances are simulations. Do not enter real information.
+4. Every account uses password `demo123`. After password login, the account's own current six-digit code appears in **Simulated Device**. Enter it before it refreshes (every 30 seconds). This applies to owner, technician, manager, and admin accounts.
 
 ## Demo accounts
 
-All seeded demo accounts use password `demo123`.
-
-| Role | Email | Password |
+| Role | Email | Demo password |
 |---|---|---|
-| Car Owner | `owner@carcare.demo` | `demo123` |
-| Car Owner | `owner2@carcare.demo` | `demo123` |
-| Service Center Manager | `manager@carcare.demo` | `demo123` |
-| Service Center Technician | `technician@carcare.demo` | `demo123` |
-| Service Center Manager | `center2@carcare.demo` | `demo123` |
-| Admin | `admin@carcare.demo` | `demo123` |
+| Customer | `owner@carcare.demo` | `demo123` |
+| Customer | `owner2@carcare.demo` | `demo123` |
+| Manager | `manager@carcare.demo` | `demo123` |
+| Technician | `technician@carcare.demo` | `demo123` |
+| Manager | `center2@carcare.demo` | `demo123` |
+| Administrator | `admin@carcare.demo` | `demo123` |
 
-The Admin login also requires the six-digit code displayed in that account’s **Simulated Authenticator Device** panel. Use fake contact details and fake SSNs only. Payments, notifications, credentials, and the authenticator are prototype simulations.
+Use only fictional names/contact values and unique demo-only passwords for new accounts. Never use real credentials, phone numbers, addresses, identity values, or payment information.
 
-## Before the call
+## Walkthrough
 
-1. Open the site in a browser (or start Live Server) and select **Reset demo data** in the footer once. Confirm the prompt, then return to the landing page.
-2. Share the browser window in Teams and explain that data is stored in localStorage in this browser.
-3. Use one browser profile for the live walkthrough so registration, requests, inventory, and reports share the same demo data.
-4. On owner registration, use a unique email such as `carcare.owner.demo@example.test`, an eight-character-or-longer password, and fake contact/SSN information.
-5. To demonstrate a simulated VIN match, use fictional VIN `1MCARE00000000004` (Ford Escape, 2022) and registration number `CC-DEMO-7001`. This local sample is not a real VIN lookup.
-6. Keep the new vehicle and the seeded Lucid Air pending-review row available for the Admin presenter.
-7. Reset data provides both approved and pending vehicles with fictional current-mileage values and date/mileage maintenance statuses.
+### 1. Owner registration and verified vehicles
 
-## Recording walkthrough
+1. Open **Register**. Create a customer with a fictional `.test` email, demo-only password, fictional contact number/address, and no government ID data.
+2. Add initial vehicle VIN `1MCARE00000000004`, registration `CC-DEMO-7001`, mileage `12345`. The local fictional VIN sample identifies a 2022 Ford Escape. It remains pending; registration finishes by returning to Login.
+3. Log in with the new account and its visible simulated MFA code. Try registering VIN `1CCARE00000000001` to see duplicate-VIN rejection, then use a different valid VIN with registration `CC-4821` to see duplicate-registration rejection.
+4. Try scheduling the new pending vehicle; confirm the explanation. As Admin, approve it in **Pending vehicles**, then sign the owner in again and confirm it is selectable.
 
-### 1. Public landing and owner registration — Presenter 1
+### 2. Customer MFA, privacy, and appointment locations
 
-1. Show the independent, multi-brand service explanation and **Available 24/7** on `index.html`.
-2. Open Register, create a Car Owner account, and run the simulated VIN lookup with `1MCARE00000000004`. Confirm the Ford Escape, 2022 details, enter registration `CC-DEMO-7001`, and save. Point out the unique user ID, masked-only SSN display, and pending verification status.
-3. In the owner portal, try the same VIN again to show duplicate VIN rejection. Try a new fictional VIN with registration `CC-4821` to show duplicate registration rejection.
-4. Open Service Requests and confirm that the pending vehicle cannot be scheduled. Explain that all newly submitted vehicles, including catalog matches, require Admin approval.
+1. Log in as `owner@carcare.demo` / `demo123`; enter its displayed code. Try an invalid password/code first to show the error states.
+2. Open **My Profile** after MFA. Note that only fictional contact information is present; SSN, driver's-license, and insurance values are not requested or stored.
+3. In **Service Requests**, inspect fictional center locations/distances from the Cedar Grove demo point. No geolocation permission is requested.
+4. For a scheduling test, choose a verified vehicle and a center. Try a past date, a time outside 8:00 AM–5:00 PM, and the same active center/date/time as another request. Then submit a valid future slot.
+5. Accept the seeded center request and choose a future pickup slot, or decline it to demonstrate that branch. Reset the demo between the alternative outcomes if needed.
 
-**Requirement IDs:** NFR-01; BR-06; SR-02; Use cases 1 and 3.
+### 3. Employee MFA, inventory, and manager reporting
 
-### 2. Initial vehicle information and center request — Presenter 2
+1. Log in as `manager@carcare.demo` / `demo123` and enter the manager's displayed code. Open **Dashboard**, **Vehicle Information**, and **Service Requests**.
+2. Open **Management Reports**. Show live appointment/order, completion, payment, unpaid-invoice, and low-stock summaries derived from this center's local records.
+3. Open **Inventory** and edit a reorder threshold. Open **Part Shipments** to request/schedule/approve a fictional shipment and mark it received.
+4. Log in as `technician@carcare.demo` / `demo123` and enter that account's code. Confirm the technician can work requests and view inventory but cannot open manager reports or edit reorder levels/approve shipments.
 
-1. Log in as `manager@carcare.demo` / `demo123` and open **Vehicle Information**.
-2. After Admin approval, search for the new vehicle by registration number. Because it has no assigned service center yet, saving its initial part records assigns it to this center.
-3. Add a few demo part records with a mix of expired, due-soon, and OK expiry dates, then save. Return to Dashboard and show the owner under **Customers needing service**.
-4. Open **Vehicle Information**, update the odometer to a higher whole-number reading, and try a lower reading to show that mileage cannot decrease. Point out that maintenance status considers both date due and mileage due.
-5. Select **Send Service Request**. Point out that the owner is notified and the generated order number appears in Service Requests.
-6. Open the request, select **Mark Car Picked Up**, then **Create Cost Estimate**. Add at least two parts and labor amounts, show the running total, and send the estimate.
+### 4. Messaging, inspection, estimate, approval, and completion
 
-**Requirement IDs:** FR-04; FR-05; SR-01; SR-04; DR-01; DR-02; Use cases 3, 4, 5, 6, 8, and 10.
+1. Open **Messages** from owner and center portals. Send a fictional request-scoped message in both directions; show timestamps, history, and unread state. The normal interface should deny another owner's conversation.
+2. From the manager portal, open a request and advance it through **Mark Car Picked Up** and **Create Cost Estimate**. Add at least two damaged parts and part/labor costs. Verify the running total equals the sum of the lines.
+3. As the customer, select the parts to service, review the total, and confirm. Return as manager and reserve stock, start service, and complete it with valid installation/date/mileage intervals.
+4. Confirm the new service history and due values appear while older history remains unchanged.
 
-### 3. Owner notification, acceptance, and time validation — Presenter 3
+### 5. Invoice, payment retry, and feedback
 
-1. Log in as the new owner and show the center-request notification and the request under **Service Requests**.
-2. Choose **Accept and choose pickup**. Try a past date and **7:00 PM** to show validation; then select a future date and an allowed time such as **3:00 PM**, confirm the home pickup address, and submit.
-3. Open **Messages**, open the service request conversation, send a fictional message, and verify it appears in the center portal with a timestamp and unread indicator.
-4. If testing appointment conflicts, submit another request for the same center, date, and exact time; the duplicate slot should be rejected. Different centers or times remain available.
-5. Open the estimate, select the parts to service, check the total, and select **Confirm Service**.
+1. Return to the owner request and review its itemized invoice. Check that the total matches only the selected estimate parts plus labor.
+2. Select UPI and use fictional test value `demo.owner@bank`. Check **Simulate a failed payment**. The UI should state no payment was recorded and the invoice remains due.
+3. Uncheck failure simulation and submit again. Confirm the simulated receipt, paid request/history status, and payment notification. Submit again or use a stale form to demonstrate duplicate-payment rejection.
+4. Submit a 1–5 star complaint or positive-feedback report. Log in as Admin to review it and add a note/status.
 
-**Requirement IDs:** FR-02; FR-04; NFR-02; Use cases 6, 7, and 9.
+### 6. Administrator and access boundaries
 
-### 4. Parts reservation and service completion — Presenter 2
-
-1. Return to the Manager account and reopen the confirmed request. Show reserved quantities in Inventory and the inventory activity entries for the order.
-2. Select **Start Service**. Enter or keep the suggested install and date/mileage intervals for each changed part and select **Complete Service**.
-3. Show the request as Completed, the new expiry dates, the service-history record, and inventory on-hand quantities reduced with reservations cleared.
-
-**Requirement IDs:** NFR-03; SR-01; DR-01; DR-02; Use cases 5 and 10.
-
-### 5. Owner history, payment, and feedback — Presenter 3
-
-1. Return to the owner account. In **My Vehicles**, show the updated part status; in **Service History**, show the completed service and payment due.
-2. Open the request and choose UPI. Use a fake ID such as `demo.owner@bank`, check **Simulate a failed payment**, and submit. Show that no payment is recorded and the invoice remains due.
-3. Uncheck the failure option and submit again. Show the simulated receipt and the Paid status.
-4. Submit a 1–5 star Positive Feedback or Complaint and confirm the report appears as submitted.
-
-**Requirement IDs:** DR-01; FR-04; Use cases 3, 4, 11, 12, 13, and 14.
-
-### 6. Admin review and catalog maintenance — Presenter 4
-
-1. Log in as `admin@carcare.demo` / `demo123`; enter the current six-digit code from the simulated authenticator panel.
-2. Open **Reports & Feedback** and show the owner’s submitted report. Optionally add a note and mark it Reviewed or Action Taken.
-3. In **Pending vehicles**, review and approve the new Ford Escape and/or seeded Lucid Air. Explain that approval verifies the vehicle and unlocks service scheduling; approving a new model also adds it to the catalog.
-4. In **User Management**, create an individual Manager account assigned to a service center, then disable and re-enable a demo user. Do not use a shared account.
-5. In **Vehicle Model Catalog**, add a new make/model/year (or import a model year) and point out the last-updated date.
-
-**Requirement IDs:** BR-01; BR-02; BR-03; BR-04; BR-05; BR-06; C-01; C-02; C-03; C-04; Use case 14.
-
-### 7. Owner access boundary — Presenter 4
-
-1. Log in as the owner and navigate directly to `center.html`.
-2. Show the redirect to Login and the message that the account does not have access to that portal. Confirm the owner portal contains no inventory or shipment information.
-
-**Requirement IDs:** SR-03; SR-04; BR-05.
+1. Log in as `admin@carcare.demo` / `demo123`; enter the displayed admin code.
+2. Approve the pending Lucid Air or a newly registered vehicle. Review **Reports & Feedback**, user management, account MFA reset, and the vehicle model catalog.
+3. Confirm an owner cannot open `center.html` or `admin.html`; these portal boundaries are client-side demonstrations only.
 
 ## Close
 
-Remind viewers that this is a static prototype: it uses browser localStorage, and email/SMS, payments, and MFA are simulated. Use **Reset demo data** after recording if the browser should return to the seeded starting state.
+Reset demo data after the presentation if the instructor should start from the original fictional seed. All account records, requests, messages, inventory, reports, and notifications are browser-local; clearing browser storage removes them.
 
-The parts-expiration-before-replacement wording also appears as BR-06 in stakeholder notes, but conflicts with early repair of damaged parts and the case-study BR-06 about vehicle models. The prototype permits damaged-part repairs before estimated expiry; the replacement policy remains unresolved and should be confirmed with the stakeholder.
+The BR-06 note that parts should expire before replacement conflicts with the original damaged-part repair workflow. The prototype preserves early damaged-part repairs. Confirm the intended policy and canonical requirement ID with the stakeholder rather than assuming expiration-only replacement.
+
+See [README.md](./README.md) for running and GitHub Pages instructions and [REQUIREMENTS.md](./REQUIREMENTS.md) for requirement coverage and deferred items.

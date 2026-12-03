@@ -293,7 +293,6 @@
     document.getElementById("profile-email").textContent = session.email;
     document.getElementById("profile-phone").textContent = session.phone || "Not provided";
     document.getElementById("profile-address").textContent = session.address || "Not provided";
-    document.getElementById("profile-ssn").textContent = window.CarCareUI.maskSsn(session.ssn);
   }
 
   function renderReminderBanner() {
@@ -410,7 +409,9 @@
           centerMap.set(user.serviceCenterId, {
             id: user.serviceCenterId,
             name: user.serviceCenterName || user.name,
-            address: user.serviceCenterAddress || ""
+            address: user.serviceCenterAddress || "",
+            demoLocation: user.demoLocation || "Cedar Grove sample point",
+            demoDistanceMiles: Number.isFinite(Number(user.demoDistanceMiles)) ? Number(user.demoDistanceMiles) : 4.2
           });
         }
       });
@@ -419,21 +420,21 @@
       .filter((item) => item.vehicleId === vehicle.id && item.serviceCenterId)
       .sort((left, right) => new Date(right.date) - new Date(left.date))[0];
     const recommendedId = pastService ? pastService.serviceCenterId : vehicle.assignedCenterId;
-    centers.sort((left, right) => {
-      if (left.id === recommendedId) return -1;
-      if (right.id === recommendedId) return 1;
-      return left.name.localeCompare(right.name);
+    centers.sort((left, right) =>
+      left.demoDistanceMiles - right.demoDistanceMiles || left.name.localeCompare(right.name)
+    );
+    const nearestId = centers[0] && centers[0].id;
+    return centers.map((center) => {
+      const reasons = [];
+      if (center.id === nearestId) reasons.push("Nearest by simulated sample distance");
+      if (center.id === recommendedId) {
+        reasons.push(pastService && pastService.serviceCenterId === center.id
+          ? "Previously serviced this vehicle"
+          : "Recommended for your registered vehicle");
+      }
+      if (!reasons.length) reasons.push("Alternative service center");
+      return Object.assign({}, center, { reason: reasons.join(" · ") });
     });
-    return centers.map((center, index) => ({
-      ...center,
-      reason: center.id === recommendedId
-        ? pastService && pastService.serviceCenterId === center.id
-          ? "Recommended: this center serviced this vehicle before."
-          : "Recommended for your registered vehicle."
-        : index === 0
-          ? "Recommended service center."
-          : "Alternative service center."
-    }));
   }
 
   function updateRequestVehicleChoices(preferredVehicleId) {
@@ -487,7 +488,7 @@
 
     const centers = getServiceCenters(vehicle);
     centersTarget.innerHTML = centers.length ? centers.map((center, index) =>
-      "<label class=\"request-center-option " + (index === 0 ? "recommended" : "") + "\"><input type=\"radio\" name=\"serviceCenterId\" value=\"" + escape(center.id) + "\"" + (index === 0 ? " checked" : "") + "><span><strong>" + escape(center.name) + (index === 0 ? " <em>Recommended</em>" : "") + "</strong><small>" + escape(center.reason) + (center.address ? " · " + escape(center.address) : "") + "</small></span></label>"
+      "<label class=\"request-center-option " + (index === 0 ? "recommended" : "") + "\"><input type=\"radio\" name=\"serviceCenterId\" value=\"" + escape(center.id) + "\"" + (index === 0 ? " checked" : "") + "><span><strong>" + escape(center.name) + (index === 0 ? " <em>Recommended</em>" : "") + "</strong><small>" + escape(center.reason) + " · " + center.demoDistanceMiles.toFixed(1) + " simulated mi from " + escape(center.demoLocation) + (center.address ? " · " + escape(center.address) : "") + "</small></span></label>"
     ).join("") : "<p class=\"owner-empty-state\">No service centers are available. Please try again later.</p>";
   }
 
@@ -699,13 +700,15 @@
   }
 
   function paymentAmount(request, items) {
-    if (Number.isFinite(Number(request.serviceCost))) return Number(request.serviceCost);
-    return items.reduce((total, item) => total + Number(item.partCost || 0) + Number(item.laborCost || 0), 0);
+    if (!items.length) return Number.isFinite(Number(request.serviceCost)) ? Number(request.serviceCost) : 0;
+    const cents = items.reduce((total, item) =>
+      total + Math.round(Number(item.partCost || 0) * 100) + Math.round(Number(item.laborCost || 0) * 100), 0);
+    return cents / 100;
   }
 
   function paymentInvoiceMarkup(request, items) {
     const lines = items.map((item) =>
-      "<tr><td>" + escape(item.partName) + "</td><td>$" + Number(item.partCost || 0).toFixed(2) + "</td><td>$" + Number(item.laborCost || 0).toFixed(2) + "</td><td>$" + (Number(item.partCost || 0) + Number(item.laborCost || 0)).toFixed(2) + "</td></tr>"
+      "<tr><td>" + escape(item.partName) + "</td><td>$" + Number(item.partCost || 0).toFixed(2) + "</td><td>$" + Number(item.laborCost || 0).toFixed(2) + "</td><td>$" + ((Math.round(Number(item.partCost || 0) * 100) + Math.round(Number(item.laborCost || 0) * 100)) / 100).toFixed(2) + "</td></tr>"
     ).join("");
     return "<div class=\"owner-invoice\"><div class=\"owner-invoice-heading\"><div><small>INVOICE</small><strong>" + escape(request.orderNumber || request.id) + "</strong></div><span>Service completed</span></div><div class=\"owner-table-wrap\"><table class=\"owner-table\"><thead><tr><th>Damaged part</th><th>Part cost</th><th>Labor</th><th>Total</th></tr></thead><tbody>" +
       (lines || "<tr><td colspan=\"4\">Service total</td></tr>") +
@@ -715,7 +718,7 @@
   function paymentFormMarkup(request) {
     const items = selectedEstimateItems(request, true);
     const amount = paymentAmount(request, items);
-    return "<section class=\"owner-payment-panel\" data-payment-panel=\"" + escape(request.id) + "\"><div class=\"owner-payment-heading\"><div><p class=\"eyebrow\">ONLINE PAYMENT</p><h3>Complete payment</h3></div><span class=\"simulated-payment-label\">Simulated payment - no real money is charged.</span></div>" +
+    return "<section class=\"owner-payment-panel\" data-payment-panel=\"" + escape(request.id) + "\"><div class=\"owner-payment-heading\"><div><p class=\"eyebrow\">ONLINE PAYMENT</p><h3>Complete payment</h3></div><span class=\"simulated-payment-label\">Simulated payment - no real money is charged.</span></div><p class=\"owner-inline-note\">Use fictional test entries only. Never enter real bank, UPI, or card information; payment details are not sent to a provider.</p>" +
       paymentInvoiceMarkup(request, items) +
       "<form data-payment-form=\"" + escape(request.id) + "\" data-payment-amount=\"" + amount.toFixed(2) + "\" novalidate>" +
       "<div class=\"payment-method-tabs\" role=\"tablist\" aria-label=\"Payment method\"><button type=\"button\" class=\"active\" data-payment-method-tab=\"banking\" aria-selected=\"true\">Net Banking</button><button type=\"button\" data-payment-method-tab=\"upi\" aria-selected=\"false\">UPI</button><button type=\"button\" data-payment-method-tab=\"card\" aria-selected=\"false\">Card</button></div>" +
@@ -980,11 +983,24 @@
 
   function processPayment(form) {
     const requestId = form.dataset.paymentForm;
+    const message = form.querySelector("[data-payment-message]");
+    if (form.dataset.processing === "true") {
+      message.textContent = "A simulated payment attempt is already processing. Please wait.";
+      return;
+    }
     const request = window.CarCareData.get("serviceRequests").find((item) =>
       item.id === requestId && item.ownerId === session.id && ["completed", "service-completed"].includes(item.status)
     );
-    if (!request) throw new Error("This request is not eligible for payment.");
-    const message = form.querySelector("[data-payment-message]");
+    if (!request) {
+      message.textContent = "This invoice is no longer due or is not available in your account.";
+      return;
+    }
+    if (window.CarCareData.get("payments").some((payment) => payment.paymentSuccessful &&
+        (payment.serviceRequestId === request.id ||
+          (request.serviceHistoryId && payment.serviceHistoryId === request.serviceHistoryId)))) {
+      message.textContent = "A successful payment is already recorded for this invoice. Duplicate payments are blocked.";
+      return;
+    }
     const amount = Number(form.dataset.paymentAmount);
     if (!Number.isFinite(amount) || amount <= 0) {
       message.textContent = "The invoice total must be greater than zero before payment.";
@@ -1021,33 +1037,48 @@
     submitButton.disabled = true;
     submitButton.classList.add("payment-processing");
     submitButton.textContent = "Processing simulated payment…";
+    form.dataset.processing = "true";
     message.textContent = "";
     window.setTimeout(() => {
+      if (!form.isConnected) {
+        form.dataset.processing = "false";
+        return;
+      }
       try {
         if (form.elements.simulateFailure.checked) {
-          message.textContent = "Payment failed in the simulated payment provider. No payment was recorded. Please try again.";
+          message.textContent = "Simulated payment failed. No payment was recorded and the invoice remains due. Uncheck failure simulation and retry.";
           window.CarCareUI.toast("Simulated payment failed. The invoice is still due.", "error");
           return;
         }
+        const requests = window.CarCareData.get("serviceRequests");
+        const currentRequest = requests.find((item) =>
+          item.id === requestId && item.ownerId === session.id && ["completed", "service-completed"].includes(item.status)
+        );
+        const payments = window.CarCareData.get("payments");
+        const duplicatePayment = payments.some((payment) => payment.paymentSuccessful &&
+          (payment.serviceRequestId === requestId ||
+            (currentRequest && currentRequest.serviceHistoryId && payment.serviceHistoryId === currentRequest.serviceHistoryId)));
+        if (duplicatePayment) throw new Error("A successful payment is already recorded for this invoice.");
+        if (!currentRequest) throw new Error("This invoice is no longer due. Refresh the request to see its current status.");
+        const latestItems = selectedEstimateItems(currentRequest, true);
+        const latestAmount = paymentAmount(currentRequest, latestItems);
+        if (Math.round(latestAmount * 100) !== Math.round(amount * 100)) {
+          throw new Error("The invoice changed before payment. Refresh the request and review the updated total.");
+        }
         const transactionId = "TXN-DEMO-" + Date.now().toString(36).toUpperCase();
         const payment = {
-          id: "payment-" + Date.now(),
+          id: "payment-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
           providerId: "demo-psp",
           transactionId,
-          amount: Number(amount.toFixed(2)),
+          amount: Number(latestAmount.toFixed(2)),
           paymentSuccessful: true,
           method,
           methodLabel,
-          serviceRequestId: request.id,
-          serviceHistoryId: request.serviceHistoryId || null,
+          serviceRequestId: currentRequest.id,
+          serviceHistoryId: currentRequest.serviceHistoryId || null,
           ownerId: session.id,
           date: new Date().toISOString()
         };
-        const requests = window.CarCareData.get("serviceRequests");
-        const currentRequest = requests.find((item) =>
-          item.id === request.id && item.ownerId === session.id && ["completed", "service-completed"].includes(item.status)
-        );
-        if (!currentRequest) throw new Error("This request is no longer eligible for payment.");
         const updatedRequest = Object.assign({}, currentRequest, {
           status: "paid",
           paymentId: payment.id,
@@ -1064,11 +1095,11 @@
           window.CarCareData.get("notifications"),
           "payment-receipt-" + payment.id,
           "payment-receipt",
-          "Payment receipt: $" + payment.amount.toFixed(2) + " for order " + (request.orderNumber || request.id) + " via " + method + ".",
+          "Payment receipt: $" + payment.amount.toFixed(2) + " for order " + (currentRequest.orderNumber || currentRequest.id) + " via " + method + ".",
           payment.id
         );
         window.CarCareData.saveMany({
-          payments: window.CarCareData.get("payments").concat(payment),
+          payments: payments.concat(payment),
           serviceRequests: requests.map((item) => item.id === request.id ? updatedRequest : item),
           serviceHistory: history,
           notifications
@@ -1082,6 +1113,7 @@
         message.textContent = "Payment could not be recorded: " + error.message;
         window.CarCareUI.toast("Payment could not be recorded.", "error");
       } finally {
+        form.dataset.processing = "false";
         if (form.isConnected) {
           submitButton.disabled = false;
           submitButton.classList.remove("payment-processing");
@@ -1276,6 +1308,7 @@
     const manualMake = document.getElementById("manual-make");
     const manualModel = document.getElementById("manual-model");
     const manualYear = document.getElementById("manual-year");
+    const formMessage = document.getElementById("add-vehicle-message");
 
     populateCatalogSelects();
     catalogMake.addEventListener("change", updateModels);
@@ -1330,6 +1363,7 @@
     });
 
     document.getElementById("show-add-vehicle").addEventListener("click", function () {
+      formMessage.textContent = "";
       document.getElementById("add-vehicle-panel").classList.remove("hidden");
       document.getElementById("add-vehicle-panel").scrollIntoView({ behavior: "smooth", block: "start" });
     });
@@ -1344,6 +1378,7 @@
 
     form.addEventListener("submit", function (event) {
       event.preventDefault();
+      formMessage.textContent = "";
       const registrationNumber = form.elements.registrationNumber.value.trim();
       const vin = vinField.value.trim().toUpperCase();
       const mileageValue = form.elements.currentMileage.value.trim();
@@ -1393,7 +1428,7 @@
         document.getElementById("owner-vin-message").textContent = "";
         window.CarCareUI.toast("Vehicle saved as Pending admin verification. It cannot be scheduled until an administrator approves it.", "success");
       } catch (error) {
-        document.getElementById("add-vehicle-message").textContent = error.message;
+        formMessage.textContent = error.message;
       }
     });
   }

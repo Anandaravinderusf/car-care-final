@@ -534,6 +534,69 @@
       document.getElementById("center-message-unread").textContent = String(window.CarCareMessaging.unreadCount(session));
     }
 
+    function renderManagerReports() {
+      if (!isManager()) return;
+      const requests = requestsForCenter();
+      const requestIds = new Set(requests.map((request) => request.id));
+      const history = getData("serviceHistory").filter((entry) => entry.serviceCenterId === centerId);
+      const historyIds = new Set(history.map((entry) => entry.id));
+      const payments = getData("payments").filter((payment) => payment.paymentSuccessful &&
+        (historyIds.has(payment.serviceHistoryId) || requestIds.has(payment.serviceRequestId)));
+      const inventory = inventoryForCenter();
+      const lowStock = inventory.filter((item) =>
+        Number(item.quantity || 0) - Number(item.quantityReserved || 0) <= Number(item.reorderLevel || 0)
+      );
+      const activeStatuses = ["requested", "accepted-by-owner", "car-picked-up", "inspection-pending", "estimate-ready", "estimate-sent", "parts-confirmed", "in-service"];
+      const scheduledAppointments = requests.filter((request) => request.pickupDate && activeStatuses.includes(request.status));
+      const unpaid = requests.filter((request) => ["completed", "service-completed"].includes(request.status));
+      const totalPaid = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+      const dueTotal = unpaid.reduce((sum, request) => sum + Number(request.serviceCost || 0), 0);
+      const money = (value) => "$" + Number(value || 0).toFixed(2);
+      const summary = [
+        ["Appointments", scheduledAppointments.length, "Scheduled or active"],
+        ["Service requests", requests.length, "All recorded orders"],
+        ["Completed services", history.filter((entry) => entry.serviceCompleted).length, "From service history"],
+        ["Successful payments", payments.length, "Simulated transactions"],
+        ["Payment total", money(totalPaid), "Successful payments only"],
+        ["Unpaid invoices", unpaid.length, money(dueTotal) + " due"],
+        ["Low-stock items", lowStock.length, "Available stock at/below reorder"]
+      ];
+      document.getElementById("manager-report-summary").innerHTML = summary.map(([label, value, note]) =>
+        "<article class=\"center-summary-card\"><small>" + escape(label) + "</small><strong>" + escape(value) + "</strong><small>" + escape(note) + "</small></article>"
+      ).join("");
+
+      document.getElementById("manager-report-orders").innerHTML = requests.length ? requests
+        .slice().sort((left, right) => new Date(right.updatedAt || right.createdAt || 0) - new Date(left.updatedAt || left.createdAt || 0))
+        .map((request) => {
+          const vehicle = vehicleFor(request.vehicleId);
+          const total = Number.isFinite(Number(request.serviceCost))
+            ? Number(request.serviceCost)
+            : Number(request.estimateTotal || 0);
+          return "<tr><td><strong>" + escape(request.orderNumber || request.id) + "</strong></td><td>" + escape(vehicleLabel(vehicle)) +
+            "</td><td>" + escape(request.pickupDate ? window.CarCareUI.formatDate(request.pickupDate) + " · " + formatTime(request.pickupTime) : "—") +
+            "</td><td>" + escape(statusLabel(request.status)) + "</td><td>" + (total > 0 ? money(total) + (request.status === "paid" ? " · paid" : " · due") : "—") + "</td></tr>";
+        }).join("") : "<tr><td colspan=\"5\" class=\"center-table-empty\">No appointments or service orders have been recorded.</td></tr>";
+
+      const requestByHistory = new Map(history.map((entry) => [entry.id, entry.serviceRequestId]));
+      const orderForPayment = (payment) => {
+        const requestId = payment.serviceRequestId || requestByHistory.get(payment.serviceHistoryId);
+        const request = requests.find((entry) => entry.id === requestId);
+        return request ? request.orderNumber || request.id : "Historical service";
+      };
+      document.getElementById("manager-report-payments").innerHTML = payments.length
+        ? payments.slice().sort((left, right) => new Date(right.date || 0) - new Date(left.date || 0)).map((payment) =>
+          "<tr><td>" + escape(payment.date ? window.CarCareUI.formatDate(String(payment.date).slice(0, 10)) : "—") +
+          "</td><td>" + escape(orderForPayment(payment)) + "</td><td>" + escape(payment.methodLabel || payment.method || "Online") +
+          "</td><td>" + money(payment.amount) + "</td></tr>"
+        ).join("")
+        : "<tr><td colspan=\"4\" class=\"center-table-empty\">No successful payments are recorded for this center.</td></tr>";
+      document.getElementById("manager-report-inventory").innerHTML = lowStock.length
+        ? lowStock.map((item) => "<tr><td><strong>" + escape(item.partName) + "</strong></td><td>" + escape(item.sku || "—") +
+          "</td><td>" + Number(item.quantity || 0) + "</td><td>" + Number(item.quantityReserved || 0) + "</td><td>" + Number(item.reorderLevel || 0) + "</td></tr>"
+        ).join("")
+        : "<tr><td colspan=\"5\" class=\"center-table-empty\">No inventory items are at or below their reorder threshold.</td></tr>";
+    }
+
     function renderDashboard() {
       document.getElementById("center-title").textContent = (session.name ? "Welcome back, " + session.name + "." : "Service Center Dashboard.");
       document.getElementById("center-role").textContent = session.role === "manager" ? "Manager" : session.role === "technician" ? "Technician" : "Service Center";
@@ -546,6 +609,7 @@
       renderShipments();
       notifyCenterMaintenance();
       renderCenterNotifications();
+      renderManagerReports();
       document.getElementById("center-message-unread").textContent = String(window.CarCareMessaging.unreadCount(session));
     }
 
@@ -559,6 +623,10 @@
     });
 
     function openTab(tab) {
+      if (tab === "reports" && !isManager()) {
+        window.CarCareUI.toast("Management reports are available to service-center managers only.", "error");
+        return;
+      }
       document.querySelectorAll("[data-center-tab]").forEach((button) => button.classList.toggle("active", button.dataset.centerTab === tab));
       document.querySelectorAll("[data-center-view]").forEach((section) => {
         const isActive = section.dataset.centerView === tab;
@@ -566,6 +634,7 @@
       });
       if (tab === "messages") renderCenterConversations(activeConversationId);
       if (tab === "notifications") renderCenterNotifications();
+      if (tab === "reports") renderManagerReports();
     }
 
     function createCenterRequest(vehicleId) {

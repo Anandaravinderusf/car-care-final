@@ -32,6 +32,7 @@
     </aside>
 
     <main class="owner-main">
+      <aside class="demo-notice" role="note">Educational prototype: your account sees its own records through the normal owner interface, but localStorage is shared and editable in this browser profile. MFA and access controls are simulations, not production security. Use fictional details only.</aside>
       <section class="owner-view active" id="owner-dashboard" data-owner-view="dashboard">
         <div class="owner-page-heading">
           <div><p class="eyebrow">YOUR GARAGE</p><h1>Welcome, <span id="owner-welcome-name">there</span><span class="heading-period">.</span></h1><p>Your vehicles and maintenance at a glance.</p></div>
@@ -127,7 +128,7 @@
             <label for="request-pickup-time">Preferred pickup time</label><input id="request-pickup-time" name="pickupTime" type="time" min="08:00" max="17:00" required>
             <p class="owner-field-hint">Pickups are available between 8:00 AM and 5:00 PM.</p>
             <label for="request-pickup-address">Pickup address</label><input id="request-pickup-address" name="pickupAddress" type="text" required>
-            <fieldset class="request-centers-fieldset"><legend>Choose a service center</legend><div id="request-centers-options" class="request-centers-options"></div></fieldset>
+            <fieldset class="request-centers-fieldset"><legend>Choose a service center</legend><p class="owner-inline-note">Service-center locations and mileage are fictional estimates from the Cedar Grove demo point. No geolocation permission or map service is used.</p><div id="request-centers-options" class="request-centers-options"></div></fieldset>
             <div class="form-message" id="service-request-message" role="status" aria-live="polite"></div>
             <div class="owner-form-actions"><button class="button button-primary" id="submit-service-request" type="submit">Submit service request</button><button class="button button-quiet" id="cancel-service-request" type="button">Cancel</button></div>
           </form>
@@ -157,17 +158,16 @@
       </section>
 
       <section class="owner-view" id="owner-profile" data-owner-view="profile" hidden>
-        <div class="owner-page-heading"><div><p class="eyebrow">ACCOUNT DETAILS</p><h1>My Profile<span class="heading-period">.</span></h1><p>Your personal information is kept within your owner account.</p></div></div>
+        <div class="owner-page-heading"><div><p class="eyebrow">ACCOUNT DETAILS</p><h1>My Profile<span class="heading-period">.</span></h1>        <p>Demo profile information is shown after your simulated MFA login.</p></div></div>
         <div class="owner-panel profile-panel">
           <div class="owner-panel-heading"><div><h2>Contact information</h2><p>Your registered account details.</p></div></div>
           <dl class="owner-profile-grid">
             <div><dt>Name</dt><dd id="profile-name">—</dd></div>
-            <div><dt>Email</dt><dd id="profile-email">—</dd></div>
-            <div><dt>Phone</dt><dd id="profile-phone">—</dd></div>
-            <div><dt>Address</dt><dd id="profile-address">—</dd></div>
-            <div><dt>SSN</dt><dd id="profile-ssn">***-**-****</dd></div>
+            <div><dt>Demo email</dt><dd id="profile-email">—</dd></div>
+            <div><dt>Fictional contact number</dt><dd id="profile-phone">—</dd></div>
+            <div><dt>Fictional pickup address</dt><dd id="profile-address">—</dd></div>
           </dl>
-          <p class="prototype-note">SSN is shown masked. Service-center users cannot access this information.</p>
+          <p class="prototype-note">Driver's-license and insurance numbers are not collected. Do not enter real personal information; access controls are browser-based simulations.</p>
         </div>
       </section>
       <div class="owner-page-error hidden" id="owner-page-error" role="alert"></div>

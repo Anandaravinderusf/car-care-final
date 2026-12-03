@@ -24,6 +24,7 @@
         <h2>Create your account</h2>
         <p>Choose an account type. Admin and Manager accounts are created by an Admin.</p>
       </div>
+      <aside class="demo-notice" role="note">Educational demo only. Use fictional names and contact details, and a unique demo-only password. Do not enter real personal information or reuse a real password. Account data stays in this browser.</aside>
       <form id="register-form" novalidate>
         <label for="register-role">I’m joining as a</label>
         <select id="register-role" name="role" required>
@@ -36,14 +37,11 @@
           <label for="owner-name">Owner name</label>
           <input id="owner-name" name="ownerName" type="text" autocomplete="name" placeholder="Your full name" required>
           <label for="owner-email">Email address</label>
-          <input id="owner-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
-          <label for="owner-phone">Phone</label>
-          <input id="owner-phone" name="phone" type="tel" autocomplete="tel" placeholder="Your phone number" required>
+          <input id="owner-email" name="email" type="email" autocomplete="email" placeholder="owner@example.test" required>
+          <label for="owner-phone">Fictional demo contact number</label>
+          <input id="owner-phone" name="phone" type="tel" autocomplete="off" placeholder="555-0100" required>
           <label for="owner-address">Address</label>
-          <input id="owner-address" name="address" type="text" autocomplete="street-address" placeholder="Street address" required>
-          <label for="owner-ssn">Fake SSN for prototype</label>
-          <input id="owner-ssn" name="ssn" type="text" inputmode="numeric" autocomplete="off" pattern="[0-9]{3}-[0-9]{2}-[0-9]{4}" placeholder="123-45-6789" aria-describedby="ssn-privacy" required>
-          <p class="privacy-note field-note" id="ssn-privacy">Use fake data only. This value is stored privately in this browser and must only be displayed masked (***-**-last four).</p>
+          <input id="owner-address" name="address" type="text" autocomplete="off" placeholder="123 Demo Street, Example City" required>
         </fieldset>
 
         <fieldset id="center-fields" class="hidden" disabled>
@@ -51,14 +49,14 @@
           <label for="center-name">Service center name</label>
           <input id="center-name" name="serviceCenterName" type="text" autocomplete="organization" placeholder="Business name" required>
           <label for="center-address">Service center address</label>
-          <input id="center-address" name="serviceCenterAddress" type="text" autocomplete="street-address" placeholder="Business address" required>
+          <input id="center-address" name="serviceCenterAddress" type="text" autocomplete="off" placeholder="100 Example Avenue, Example City" required>
           <label for="center-email">Contact email</label>
-          <input id="center-email" name="email" type="email" autocomplete="email" placeholder="service@example.com" required>
-          <label for="center-phone">Phone</label>
-          <input id="center-phone" name="centerPhone" type="tel" autocomplete="tel" placeholder="Business phone number" required>
+          <input id="center-email" name="email" type="email" autocomplete="email" placeholder="service@example.test" required>
+          <label for="center-phone">Fictional demo contact number</label>
+          <input id="center-phone" name="centerPhone" type="tel" autocomplete="off" placeholder="555-0101" required>
         </fieldset>
 
-        <label for="register-password">Password</label>
+        <label for="register-password">Demo-only password</label>
         <input id="register-password" name="password" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" required>
         <label for="confirm-password">Confirm password</label>
         <input id="confirm-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" placeholder="Enter the password again" required>
@@ -70,10 +68,9 @@
       <section id="registration-confirmation" class="registration-confirmation hidden" aria-live="polite">
         <p class="eyebrow">ACCOUNT CREATED</p>
         <h2>You’re registered</h2>
-        <p>Your unique Car Care user ID is <code id="registration-user-id"></code>.</p>
+        <p>Your unique Car Care user ID is <code id="registration-user-id"></code>. You will sign in and complete simulated MFA before accessing the portal.</p>
         <div id="first-vehicle-panel" class="hidden">
           <h3>Add your first vehicle</h3>
-          <p class="masked-ssn-line">SSN stored privately: <strong id="registration-ssn"></strong></p>
           <p>Use the simulated VIN lookup or enter the details manually. Every submitted vehicle stays pending until an administrator verifies it.</p>
           <form id="first-vehicle-form" novalidate>
             <label for="vehicle-vin">VIN</label>

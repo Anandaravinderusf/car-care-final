@@ -1,120 +1,77 @@
-# Car Care Prototype: Requirements Brief
+# Car Care — Group 14 Requirement Coverage
 
-This file is the single source of truth for the Car Care website prototype.
-Every feature built must trace back to an ID in this file.
+This traceability document uses the original stakeholder requirement IDs supplied for the Group 14 final application. "Implemented" means demonstrated in the static prototype; it does not imply a production service or security guarantee.
 
-## 1. What Car Care is
+## Functional requirements
 
-Car Care is an independent, multi-brand car service and maintenance web app (it is NOT tied to a dealership).
-Car owners and service centers each register and log in separately. The app stores the date each
-part of a car was installed and its estimated expiry date, and it notifies both the owner and the
-service center when a part is due. The service center then contacts the owner, picks the car up from
-the owner's home, inspects it, sends a list of damaged parts with a cost estimate, services the parts
-the owner selects, updates the new expiry dates, and the owner pays online.
-
-**Business goal:** build customer loyalty by keeping a line of communication open with customers and
-reminding them when their car/parts need service (current returning-customer rate is low).
-
-## 2. Users (roles)
-
-| Role | Who | Can do |
+| ID | Stakeholder requirement | Coverage |
 |---|---|---|
-| Car Owner (customer) | Vehicle owner | Register, log in, manage vehicles, view part status, get reminders, request service, accept/decline service, select parts, pay, view history, report/feedback to admin |
-| Service Center (servicer / technician) | Service center employee | Register, log in, see customers needing service, send service requests, enter/modify car parts info, create cost estimates, log services, update part expiry, manage inventory and part shipments |
-| Manager | Service center manager | Everything Service Center can, plus inventory/shipment approval and reports |
-| Admin | Platform admin | Manage user accounts, maintain vehicle model catalog, review owner reports, view system-wide data. Requires 2-step login |
-| Payment Service Provider | External (simulated) | Processes Net Banking / UPI / card payments |
+| FR-01 | Customer-mechanic communication. | **Implemented in prototype:** request-scoped messages, timestamps, conversation history, and unread indicators for the customer and assigned service center. |
+| FR-02 | Car part expiration tracking. | **Implemented in prototype:** installation dates, estimated due dates, mileage intervals, status calculations, and in-app reminders. Intervals are demo estimates, not manufacturer guidance. |
+| FR-03 | Customer appointment scheduling. | **Implemented in prototype:** verified-vehicle scheduling, center/date/time selection, future-date and 8 AM–5 PM checks, and exact center/date/time conflict rejection. Operating calendars and appointment duration are not modeled. |
+| FR-04 | Online payments. | **Simulated:** itemized invoice and bank/UPI/card form, failed-payment path, successful retry, receipt, and payment status. No payment is sent or charged. |
+| FR-05 | Vehicle information before the first appointment. | **Implemented in prototype:** customers register a vehicle first; scheduling is blocked until an administrator approves it. |
+| FR-06 | Parts and labor calculation and invoice generation. | **Implemented in prototype:** center estimate lines calculate parts plus labor; customers select/approve parts; completion creates service history and the invoice uses the selected estimate total. |
+| FR-07 | Nearest service center locations. | **Simulated:** customer scheduling shows selectable centers and sample distances from the fictional Cedar Grove demo point. No geolocation or mapping service is used. |
 
-## 3. Functional requirements (from Assignment 4 interview)
+## Nonfunctional requirements
 
-- **FR-02** The system shall allow an authenticated user to submit a request and receive an order number or an error message.
-- **FR-03** The system shall allow an authenticated user to submit a service request and recommend a provider (service center) or alternatives to choose from.
-- **FR-04** The system shall prompt consumers (car owners) with reminders of service updates.
-- **FR-05** The system shall prompt host users (service centers) with reminders of consumers who need serviced parts.
-- Interview evidence: inventory is tracked through the system; part shipments are scheduled through the system; registration and login for servicer and customer; notifications for customers whose parts need maintenance.
+| ID | Stakeholder requirement | Coverage |
+|---|---|---|
+| NFR-01 | Immediate data updates after appointments. | **Implemented within this browser:** appointment and related notification records save together to localStorage and refresh the portal. This is not cross-device synchronization. |
+| NFR-02 | Separate manager, customer, and mechanic interfaces. | **Implemented in prototype:** distinct owner, center employee, manager, and admin portals; managers additionally see reports and reorder controls. |
+| NFR-03 | Website and mobile accessibility. | **Partially implemented:** responsive web layouts and keyboard-operable controls are provided. This is not a native mobile application or a formal accessibility certification. |
+| NFR-04 | Weekly system maintenance and updates. | **Deferred:** a static GitHub Pages project does not provide an operations team or weekly maintenance process. |
+| NFR-05 | Continuous system availability. | **Not guaranteed:** GitHub Pages may host the static site, but this project cannot promise uptime or continuous service. |
 
-### Vehicle registration and verification (stakeholder interview addendum)
+## Data requirements
 
-These interview IDs are distinguished from the similarly numbered Assignment 4 and UML requirements below.
+| ID | Stakeholder requirement | Coverage |
+|---|---|---|
+| DR-01 | Part expiration records. | **Implemented in prototype:** installation date, date due, mileage interval, next due mileage, and current status are stored per part. |
+| DR-02 | VIN and registration information. | **Implemented in prototype:** both identifiers are validated and checked for duplicates; VIN lookup uses fictional local samples. |
+| DR-03 | Customer profile information. | **Implemented with data minimization:** fictional name, demo email, contact number, and pickup address support the workflow. SSNs, driver's-license numbers, and insurance numbers are not collected. Use invented values only. |
+| DR-04 | Historical service records. | **Implemented in prototype:** service completion appends dated history with center, technician, parts, mileage, cost, and payment status; prior entries are preserved. |
 
-- **Interview FR-05** Customers must enter vehicle information before scheduling their first appointment.
-- **Interview DR-02** Vehicle information includes a VIN and registration number.
-- **Interview IR-02** VIN lookup retrieves vehicle information; unrecognized VINs can be entered manually.
-- **Interview BR-01** Customers must have a verified vehicle before scheduling an appointment. Submitted vehicles remain pending until Admin approval.
-- VIN lookup is simulated against fictional local sample records only; no external API or real vehicle verification is used.
+## Security requirements
 
-## 4. Nonfunctional requirements
+| ID | Stakeholder requirement | Coverage |
+|---|---|---|
+| SR-01 | Additional manager permissions. | **Implemented in prototype:** manager-only reports, reorder-level edits, and shipment approval/status controls; technicians can view inventory and submit shipment requests. |
+| SR-02 | Employee MFA. | **Simulated:** service-center managers and technicians complete a browser-generated six-digit step after password login. |
+| SR-03 | Customer access limited to their own information. | **Implemented in normal UI, not secure authorization:** owner views filter vehicles, requests, messages, and history by signed-in demo user. All data and checks remain accessible/editable through the browser profile and developer tools. |
+| SR-04 | Customer MFA for sensitive profile information. | **Simulated:** customer login requires the same browser-generated MFA before entering the owner portal, including its profile view. |
 
-- **NFR-01** The system shall be available to customers 24/7 (hosted on GitHub Pages; no "closed" hours for the website itself).
-- **NFR-02** The system shall only schedule appointments between 8:00 AM and 5:00 PM.
-- **NFR-03** The system shall update parts and warehouse inventory automatically once a request has been sent/confirmed.
+All roles use the same demo MFA screen for easier presentation. Codes are visible in the browser after the demo password is entered, refresh every 30 seconds, and do not involve an external authenticator. Passwords and data are browser-local prototype values; do not use real credentials. This is not production security.
 
-## 5. Data requirements
+## Integration requirements
 
-- **DR-01** The system shall retrieve information based on past services (service history per vehicle).
-- **DR-02** The system shall log services when they occur (date, center, technician, parts changed, cost).
+| ID | Stakeholder requirement | Coverage |
+|---|---|---|
+| IR-01 | Warehouse and vendor communication. | **Simulated/deferred:** inventory and shipment requests, supplier names, approvals, and receipt are local records. No warehouse or vendor is contacted. |
+| IR-02 | VIN information lookup. | **Simulated:** a small fictional sample catalog supports lookup and manual entry. No API or external service is contacted. |
+| IR-03 | SMS and email notifications. | **Simulated/deferred:** in-app notifications work; SMS and email are labeled simulated and are never delivered. |
 
-## 6. Security / privacy / access
+## Business rules
 
-- **SR-01** The system shall allow the servicer to access warehouse (inventory) information.
-- **SR-02** The system shall allow customers to access their vehicle information.
-- **SR-03** The system shall NOT allow customers to access store inventory.
-- **SR-04** The system shall NOT allow servicers to see customers' SSN.
+| ID | Stakeholder requirement | Coverage |
+|---|---|---|
+| BR-01 | A verified vehicle is required before scheduling. | **Implemented in prototype:** vehicle submissions stay pending until admin approval; owner and center scheduling paths reject pending/rejected vehicles. |
+| BR-02 | Record service dates and replacement dates or mileage intervals. | **Implemented in prototype:** install dates, date intervals, odometer intervals, service dates, and completed replacement records are stored. |
+| BR-03 | Calculate upcoming maintenance requirements. | **Implemented in prototype:** due status is computed using date and/or mileage thresholds. |
+| BR-04 | Notify customers of required maintenance, with optional reminder muting. | **Implemented in prototype:** in-app upcoming/overdue reminders and a persistent owner mute preference. Other event notices are also in-app. |
+| BR-05 | Preserve previous maintenance records. | **Implemented in prototype:** service completion appends history and updates the current part record without erasing prior service entries. |
+| BR-06 | Parts should expire before replacement. | **Unresolved stakeholder rule:** this wording conflicts with the original case workflow, which allows early repair/replacement of damaged parts. The prototype preserves damaged-part repairs and does not enforce an expiration-only policy. No stakeholder approval is assumed. |
 
-## 7. Business rules
+## Case workflow and design notes
 
-- **BR-01** Each manager and admin has their own individual login. Accounts cannot be shared.
-- **BR-02** Admin accounts require a second authentication step (authenticator app/device; simulated in prototype).
-- **BR-03** Only the assigned admin can access their authentication device/code.
-- **BR-04** Vehicle information must be kept current as new vehicle models are released.
-- **BR-05** Managers and admins have access to functions regular users do not (role-based access).
-- **BR-06** A new vehicle model must be added to the system before it can be scheduled for service (open question Q-04: allow manual entry of an unlisted vehicle, flagged for admin review).
+The prototype connects registration/login, vehicle verification, parts and mileage records, reminders, center/customer communication, service requests, owner acceptance/rejection, pickup, inspection, estimates, part selection, service completion, invoice, simulated payment, and customer feedback to admin review. Inventory, shipment requests, and reorder thresholds remain available.
 
-## 7.1 Clarification required: parts replacement timing
+- Data is stored in `localStorage` under `carcare.prototype.data.v2`; a reset control restores fictional seed records. There is no backend, permanent retention, multi-device synchronization, or transactional database.
+- Location and distance samples are fictional, relative to a demo reference point, and do not request geolocation.
+- All payment, MFA, VIN, SMS/email, and vendor integrations are simulations; customer-facing registration examples must use invented information.
+- Responsive web layout is provided, but there is no native mobile app. Weekly operational maintenance and guaranteed availability remain deferred.
+- Role checks and owner-specific filters protect ordinary navigation only. They are client-side demonstrations, not production access controls.
+- For demo accounts, password `demo123` is fictional. Enter it at Login, then copy that account's current six-digit code from its simulated device panel.
 
-The latest stakeholder note also labels “parts should expire before replacement” as **BR-06**. This collides with the case-study BR-06 above and with the workflow that permits repairing or replacing a damaged part before its estimated expiry. The prototype preserves damaged-part repairs and does not enforce an expiration-only replacement rule. Date and mileage intervals are estimates used for maintenance status and reminders, not a confirmed replacement policy. The stakeholder must clarify the intended rule and canonical requirement ID.
-
-## 8. Constraints
-
-- **C-01** Individual accounts only; admin needs to create, disable, and reset accounts.
-- **C-02** Admin access needs a second auth step plus a recovery process for a lost device.
-- **C-03 / C-04** Vehicle model data cannot be static; there must be an ongoing way to add new models.
-
-## 8.1 Connected workflow implementation notes
-
-- Vehicle records include a current odometer reading and an append-only reading history. Owners can update their own vehicles; authorized service-center users can update vehicles assigned to or requested at their center. Readings cannot decrease.
-- Maintenance status uses both the stored date due and mileage due. Completing a repair updates the affected part intervals and due values while appending service history.
-- Owner and service-center messages are scoped to a service request, timestamped, and shown only to the request owner or its assigned center through the normal portals. This is a demo access boundary, not production security.
-- Appointment requests require a verified vehicle, a future date, and an 8:00 AM–5:00 PM time. An exact date/time collision at the same demo service center is rejected; slot duration and center operating calendars are not modeled.
-- Notifications are in-app only. Email/SMS delivery and optional maintenance reminder muting are simulated.
-
-## 9. Use cases from the case study (Group 14 UML)
-
-1. **Registration**: profiles for car owner and service center. If already registered, go to login.
-2. **Login**: correct password grants access; incorrect password shows error + "Forgot password".
-3. **Vehicle Information System**: maintains vehicle info; sends notification when a part's expiry date is reached.
-4. **Views Information**: owner and service center see the condition/status of the car's parts.
-5. **Enters and Modifies Car Parts Information**: service center updates part info after every service.
-6. **Vehicle Parts Expiry Notification**: owner and service center are notified; service center contacts the owner and asks for service.
-7. **Service Acceptance**: owner accepts (continue) or declines the service request. On accept, the car is picked up from the owner's home.
-8. **Service Cost Estimation for All Damaged Parts**: service center inspects the car, creates a list of damaged parts with costs, and sends it in the app.
-9. **Parts Selection and Service Confirmation**: owner selects which parts to service and confirms (or cancels).
-10. **Updating Changed Parts Expiry Information**: service center records changed parts and new expiry dates.
-11. **Online Payment**: owner pays after service is complete, via the payment service provider.
-12. **Net Banking**: one payment method.
-13. **UPI**: another payment method (owner may choose any other method, e.g. card).
-14. **Report**: after service and payment, owner can report a problem or give positive feedback to the admin.
-
-Class diagram data (use these field names):
-- Vehicle Owner: ownerName, ownerId, vehicleNumber, vehicleMake, carModel, year, address
-- Service Center: serviceCenterId, serviceCenterName, serviceCenterAddress
-- Admin: adminPassword, authenticate
-- Vehicle Information: parts[], expiryDates[], isPartExpired[], damagedParts[], selectedPartsForService[], serviceCompleted
-- Payment Service Provider: providerId, transactionId, amount, paymentSuccessful
-
-## 10. Prototype technical constraints
-
-- Plain HTML, CSS, and vanilla JavaScript only (no frameworks, no build step, no backend) so it runs on GitHub Pages.
-- Data persists in the browser with localStorage and is seeded with realistic demo data on first load.
-- All payment, MFA, and email/SMS notifications are simulated in the UI and clearly labeled as simulated.
-- Use fake demo data only. SSNs are fake (e.g. 123-45-6789) and only ever shown masked.
+See [README.md](./README.md) for running/deployment details and [DEMO_SCRIPT.md](./DEMO_SCRIPT.md) for a manual workflow.

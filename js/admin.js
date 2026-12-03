@@ -68,22 +68,22 @@
       const users = current("users");
       document.getElementById("admin-accounts").innerHTML = users.map((user) => {
         const role = user.role === "center" ? "Service Center" : user.role.charAt(0).toUpperCase() + user.role.slice(1);
-        const maskedSsn = user.role === "owner" ? ui.maskSsn(user.ssn || "") : "—";
         const status = user.disabled ? "Disabled" : "Enabled";
         const self = user.id === session.id;
-        return "<tr><td><strong>" + html(user.name || user.ownerName || user.serviceCenterName || "Unnamed user") + "</strong></td><td>" + html(role) + "</td><td>" + html(user.email) + "</td><td>" + html(maskedSsn) + "</td><td><span class=\"admin-status-badge " + (user.disabled ? "is-disabled" : "is-enabled") + "\">" + status + "</span></td><td class=\"admin-action-cell\">" +
+        return "<tr><td><strong>" + html(user.name || user.ownerName || user.serviceCenterName || "Unnamed user") + "</strong></td><td>" + html(role) + "</td><td>" + html(user.email) + "</td><td><span class=\"admin-status-badge " + (user.mfaSecret ? "is-enabled" : "is-disabled") + "\">" + (user.mfaSecret ? "Enabled" : "Not configured") + "</span></td><td><span class=\"admin-status-badge " + (user.disabled ? "is-disabled" : "is-enabled") + "\">" + status + "</span></td><td class=\"admin-action-cell\">" +
           "<button class=\"link-button\" type=\"button\" data-admin-action=\"toggle-user\" data-user-id=\"" + html(user.id) + "\"" + (self ? " disabled title=\"You cannot disable your current account\"" : "") + ">" + (user.disabled ? "Enable" : "Disable") + "</button> " +
           "<button class=\"link-button\" type=\"button\" data-admin-action=\"reset-password\" data-user-id=\"" + html(user.id) + "\">Reset password</button></td></tr>";
       }).join("");
     }
 
     function renderSecurity() {
-      const admins = current("users").filter((user) => user.role === "admin");
-      document.getElementById("admin-security").innerHTML = admins.length ? admins.map((admin) => {
-        const self = admin.id === session.id;
-        const state = admin.mfaSecret ? "Enabled" : "Not configured";
-        return "<tr><td><strong>" + html(admin.name) + "</strong></td><td>" + html(admin.email) + "</td><td><span class=\"admin-status-badge " + (admin.mfaSecret ? "is-enabled" : "is-disabled") + "\">" + state + "</span></td><td>" + html(formatDate(admin.mfaResetAt)) + "</td><td><button class=\"link-button\" type=\"button\" data-admin-action=\"reset-mfa\" data-user-id=\"" + html(admin.id) + "\"" + (self ? " disabled title=\"Another admin must reset your device\"" : "") + ">Reset 2-step device</button></td></tr>";
-      }).join("") : "<tr><td colspan=\"5\">No admin accounts found.</td></tr>";
+      const accounts = current("users").filter((user) => ["owner", "center", "manager", "technician", "admin"].includes(user.role));
+      document.getElementById("admin-security").innerHTML = accounts.length ? accounts.map((account) => {
+        const self = account.id === session.id;
+        const role = account.role === "center" ? "Service Center" : account.role.charAt(0).toUpperCase() + account.role.slice(1);
+        const state = account.mfaSecret ? "Enabled" : "Not configured";
+        return "<tr><td><strong>" + html(account.name || account.ownerName || account.serviceCenterName || "Unnamed user") + "</strong></td><td>" + html(role) + "</td><td>" + html(account.email) + "</td><td><span class=\"admin-status-badge " + (account.mfaSecret ? "is-enabled" : "is-disabled") + "\">" + state + "</span></td><td>" + html(formatDate(account.mfaResetAt)) + "</td><td><button class=\"link-button\" type=\"button\" data-admin-action=\"reset-mfa\" data-user-id=\"" + html(account.id) + "\"" + (self ? " disabled title=\"You cannot reset your own device\"" : "") + ">Reset device</button></td></tr>";
+      }).join("") : "<tr><td colspan=\"6\">No accounts found.</td></tr>";
     }
 
     function renderCatalog() {
@@ -184,8 +184,8 @@
       const password = form.elements.password.value;
       const role = form.elements.role.value;
       const centerId = form.elements.serviceCenterId.value;
-      if (!name || !email || password.length < 6 || !["manager", "technician", "admin"].includes(role)) {
-        showMessage("admin-user-message", "Enter a name, valid email, and password of at least 6 characters.", true);
+      if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8 || !["manager", "technician", "admin"].includes(role)) {
+        showMessage("admin-user-message", "Enter a name, valid demo email, and demo-only password of at least 8 characters.", true);
         return;
       }
       if (current("users").some((user) => user.email.toLowerCase() === email)) {
@@ -210,7 +210,7 @@
         account.serviceCenterName = center.name;
         account.serviceCenterAddress = center.address;
       }
-      if (role === "admin") account.mfaSecret = "CARCARE-" + account.id + "-" + Math.random().toString(36).slice(2, 12);
+      account.mfaSecret = "CARCARE-" + account.id + "-" + Math.random().toString(36).slice(2, 12);
       try {
         data.addUser(account);
         form.reset();
@@ -291,10 +291,10 @@
         render();
         ui.toast(account.disabled ? "Account disabled." : "Account enabled.", "success");
       } else if (action === "reset-password") {
-        const password = window.prompt("Enter a new password for " + account.name + " (at least 6 characters):");
+        const password = window.prompt("Enter a fictional demo-only password for " + account.name + " (at least 8 characters; do not reuse a real password):");
         if (password === null) return;
-        if (password.length < 6) {
-          ui.toast("Password must be at least 6 characters.", "error");
+        if (password.length < 8) {
+          ui.toast("Demo passwords must be at least 8 characters.", "error");
           return;
         }
         account.password = password;
@@ -307,14 +307,15 @@
       const button = event.target.closest("[data-admin-action=\"reset-mfa\"]");
       if (!button) return;
       const users = current("users");
-      const account = users.find((user) => user.id === button.dataset.userId && user.role === "admin");
+      const account = users.find((user) => user.id === button.dataset.userId &&
+        ["owner", "center", "manager", "technician", "admin"].includes(user.role));
       if (!account || account.id === session.id) return;
-      if (!window.confirm("Reset the 2-step device for " + account.name + "? This must be done by another admin.")) return;
+      if (!window.confirm("Reset the simulated MFA device for " + account.name + "?")) return;
       account.mfaSecret = "CARCARE-" + account.id + "-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
       account.mfaResetAt = new Date().toISOString();
       data.save("users", users);
       renderSecurity();
-      ui.toast("2-step device reset. " + account.name + " must use the new simulated authenticator.", "success");
+      ui.toast("Simulated MFA device reset. " + account.name + " must use the new login code.", "success");
     });
 
     document.getElementById("admin-pending-vehicles").addEventListener("click", function (event) {

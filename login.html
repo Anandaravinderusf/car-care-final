@@ -24,6 +24,7 @@
         <h2>Log in</h2>
         <p>Use your individual account to continue.</p>
       </div>
+      <aside class="demo-notice" role="note">Educational simulation: use only the fictional demo accounts below and a demo-only password. Every role completes simulated MFA at login. Never enter real credentials or use a password from another account.</aside>
       <div id="credentials-screen">
         <form id="login-form" novalidate>
           <label for="login-email">Email address</label>
@@ -40,9 +41,9 @@
       <section id="mfa-screen" class="hidden" aria-labelledby="mfa-title">
         <p class="eyebrow">SECOND VERIFICATION STEP</p>
         <h2 id="mfa-title">Verify it’s you</h2>
-        <p class="auth-supporting-copy">Enter the current 6-digit code from your assigned simulated authenticator.</p>
+        <p class="auth-supporting-copy">Enter the current 6-digit code from the account’s simulated authenticator. This browser-generated code is for the class demo only.</p>
         <div class="authenticator-device" aria-live="polite">
-          <span class="small-label">SIMULATED AUTHENTICATOR DEVICE - <strong id="authenticator-owner"></strong> ONLY</span>
+          <span class="small-label">SIMULATED DEVICE FOR <strong id="authenticator-owner"></strong></span>
           <span class="device-code" id="authenticator-code">------</span>
           <small id="authenticator-countdown"></small>
         </div>
@@ -53,7 +54,7 @@
           <button class="button button-primary button-full" type="submit">Verify and log in</button>
         </form>
         <div class="mfa-links"><a href="#recovery-message" id="lost-device-link">Lost my device</a><button class="link-button" id="mfa-back" type="button">Use a different account</button></div>
-        <p class="recovery-message hidden" id="recovery-message">Contact another administrator to verify your identity and reset your 2-step verification. Recovery is simulated in this prototype.</p>
+        <p class="recovery-message hidden" id="recovery-message">Ask the administrator to reset your simulated 2-step device. This is a demo-only recovery flow; it does not contact anyone.</p>
       </section>
 
       <section id="reset-panel" class="hidden" aria-labelledby="reset-title">
@@ -95,7 +96,7 @@
           <li><span>Manager</span><code>center2@carcare.demo</code><code>demo123</code></li>
           <li><span>Admin</span><code>admin@carcare.demo</code><code>demo123</code></li>
         </ul>
-        <p>The admin authenticator code appears after the correct admin password is entered.</p>
+        <p>For each demo account, enter the correct password to reveal that account’s current simulated MFA code.</p>
       </section>
     </section>
   </main>
