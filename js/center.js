@@ -23,13 +23,21 @@
     }
 
     function centerVehicles() {
-      const ownerIds = new Set(getData("users").filter((user) => user.role === "owner").map((user) => user.id));
-      return getData("vehicles").filter((vehicle) =>
-        vehicle.approvalStatus === "approved" && vehicle.verificationStatus === "verified" &&
-        (vehicle.assignedCenterId === centerId || (
-        ownerIds.has(vehicle.ownerId) && getData("serviceRequests").some((request) => request.serviceCenterId === centerId && request.vehicleId === vehicle.id)
-        ))
-      );
+      const ownerIds = new Set(getData("users")
+        .filter((user) => user.role === "owner")
+        .map((user) => String(user.id)));
+      const requests = getData("serviceRequests");
+      const centerKey = String(centerId);
+      return getData("vehicles").filter((vehicle) => {
+        const verified = vehicle.approvalStatus === "approved" && vehicle.verificationStatus === "verified";
+        const assignedToCenter = String(vehicle.assignedCenterId) === centerKey;
+        const linkedRequest = ownerIds.has(String(vehicle.ownerId)) && requests.some((request) =>
+          String(request.serviceCenterId) === centerKey &&
+          String(request.vehicleId) === String(vehicle.id) &&
+          String(request.ownerId) === String(vehicle.ownerId)
+        );
+        return verified && (assignedToCenter || linkedRequest);
+      });
     }
 
     function requestsForCenter() {
@@ -48,7 +56,7 @@
     }
 
     function vehicleFor(id) {
-      return centerVehicles().find((vehicle) => vehicle.id === id);
+      return centerVehicles().find((vehicle) => String(vehicle.id) === String(id));
     }
 
     function vehicleLabel(vehicle) {
